@@ -664,17 +664,24 @@ class MoneroWalletLight private constructor(private val handle: Pointer) : AutoC
          * Read the transactions that a relay of a light wallet already sent, from the error it threw when a later one
          * failed. A relay and a sweep throw an error that names the transactions that reached the server before the
          * failure, which no list the call returns names: the transactions are on the network and the wallet tracks
-         * them, and the caller that rebuilds learns from this what it must not send again.
+         * them, and the caller that rebuilds learns from this what it must not send again. The hashes are read from
+         * the text of the error, so an error that says that transactions were already relayed and whose hashes cannot
+         * be read from it is refused, since a caller that reads no hash would send again what the server took.
          *
          * @param error is the error that a call of [MoneroWalletLight.relayTx], [MoneroWalletLight.submitTxs] or a
          * sweep of a light wallet threw
          * @return the hashes of the transactions that the server took, which is empty when the error names none
+         * @throws MoneroError if the error says that transactions were already relayed, and their hashes cannot be
+         * read from its text
          */
         fun relayedHashes(error: MoneroError): List<String> {
             val message = error.message ?: return emptyList()
             val segment = message.substringAfter("already relayed: ", "").substringBefore("; ")
-            if (segment.isEmpty() || segment == message) return emptyList()
-            return segment.split(", ").filter { hash -> hash.length == 64 && hash.all { it in '0'..'9' || it in 'a'..'f' } }
+            val hashes = segment.split(", ").filter { hash -> hash.length == 64 && hash.all { it in '0'..'9' || it in 'a'..'f' } }
+            if (hashes.isEmpty() && message.contains("already relayed")) {
+                throw MoneroError("The error says that transactions were already relayed, and their hashes cannot be read from it: $message")
+            }
+            return hashes
         }
 
         private fun requireNetworkType(config: MoneroWalletConfig) {

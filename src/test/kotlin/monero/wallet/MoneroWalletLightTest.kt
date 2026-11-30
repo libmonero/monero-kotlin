@@ -231,10 +231,16 @@ class MoneroWalletLightTest {
     fun relayedHashes_OfAnErrorThatNamesNone_IsEmpty() {
         assertEquals(emptyList<String>(), MoneroWalletLight.relayedHashes(MoneroError("failed to relay 2 of 2 transactions; the server refused both")))
         assertEquals(emptyList<String>(), MoneroWalletLight.relayedHashes(MoneroError("Wallet is closed")))
-        // a failure text that carries the words of the marker names no transaction, and a hash that is
-        // not one names none either
-        assertEquals(emptyList<String>(), MoneroWalletLight.relayedHashes(MoneroError("failed to relay 1 of 2 transactions; already relayed: not a hash; the server refused one")))
-        assertEquals(emptyList<String>(), MoneroWalletLight.relayedHashes(MoneroError("failed to relay 1 of 2 transactions; already relayed: , " + "f".repeat(63) + "; the server refused one")))
+    }
+
+    // the hashes are money-safety information on a parse of error text: an error that names already
+    // relayed transactions without hashes that can be read from it is refused, and not read as none
+    @Test
+    fun relayedHashes_OfAnErrorThatNamesUnreadableHashes_IsAnError() {
+        val notHash = assertFailsWith<MoneroError> { MoneroWalletLight.relayedHashes(MoneroError("failed to relay 1 of 2 transactions; already relayed: not a hash; the server refused one")) }
+        assertEquals("The error says that transactions were already relayed, and their hashes cannot be read from it: failed to relay 1 of 2 transactions; already relayed: not a hash; the server refused one", notHash.message)
+        val shortHash = assertFailsWith<MoneroError> { MoneroWalletLight.relayedHashes(MoneroError("failed to relay 1 of 2 transactions; already relayed: , " + "f".repeat(63) + "; the server refused one")) }
+        assertEquals("The error says that transactions were already relayed, and their hashes cannot be read from it: failed to relay 1 of 2 transactions; already relayed: , " + "f".repeat(63) + "; the server refused one", shortHash.message)
     }
 
     // ------------------------------- SEND ----------------------------------
