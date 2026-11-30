@@ -74,21 +74,6 @@ class MoneroWalletLightUpdateLockedIntegrationTest {
         }
     }
 
-    // the server scans the blocks of an account behind the chain, which the other tests keep mining:
-    // this waits longer than the minute of LwsSupport.waitScannedToChain, whose deadline a busy
-    // scanner of many accounts passes
-    private fun waitScanned(address: String, viewKey: String) {
-        val deadline = System.nanoTime() + Duration.ofMinutes(8).toNanos()
-        while (true) {
-            val info = LwsSupport.post("/get_address_info", """{"address":"$address","view_key":"$viewKey"}""")
-            val scanned = Regex("\"scanned_block_height\": ?([0-9]+)").find(info)?.groupValues?.get(1)?.toLong()
-            val chain = Regex("\"blockchain_height\": ?([0-9]+)").find(info)?.groupValues?.get(1)?.toLong()
-            if (scanned != null && chain != null && scanned >= chain) return
-            if (System.nanoTime() >= deadline) throw MoneroError("the scan never reached the height of the chain: it is at $scanned of $chain")
-            Thread.sleep(1000)
-        }
-    }
-
     /**
      * An address of mainnet that no account of the server watches, which the blocks that the tests
      * need pay their coinbases to: nobody's balance moves with them. A keys-only wallet has the
@@ -112,7 +97,7 @@ class MoneroWalletLightUpdateLockedIntegrationTest {
             for (round in 1..10) {
                 mine(coinbases, wallet.getPrimaryAddress())
                 mine(63, unwatchedAddress())
-                waitScanned(wallet.getPrimaryAddress(), wallet.getPrivateViewKey())
+                LwsSupport.waitScannedToChain(wallet.getPrimaryAddress(), wallet.getPrivateViewKey(), Duration.ofMinutes(8))
                 wallet.sync()
                 if (wallet.getUnlockedBalance() > BigInteger.ZERO) return wallet
             }
@@ -140,7 +125,7 @@ class MoneroWalletLightUpdateLockedIntegrationTest {
             // the mining pays the wallet a coinbase, which the server scans
             for (round in 1..10) {
                 if (wallet.getBalance() == BigInteger.ZERO) mine(1, address)
-                waitScanned(address, viewKey)
+                LwsSupport.waitScannedToChain(address, viewKey, Duration.ofMinutes(8))
                 wallet.sync()
                 if (wallet.getBalance() > BigInteger.ZERO) break
             }
@@ -157,7 +142,7 @@ class MoneroWalletLightUpdateLockedIntegrationTest {
             for (round in 1..10) {
                 if (wallet.getBalance() == BigInteger.ZERO) mine(1, address)
                 mine(61, unwatchedAddress())
-                waitScanned(address, viewKey)
+                LwsSupport.waitScannedToChain(address, viewKey, Duration.ofMinutes(8))
                 wallet.sync()
                 if (wallet.getBalance() > BigInteger.ZERO && wallet.getUnlockedBalance() == wallet.getBalance()) break
             }
@@ -255,7 +240,7 @@ class MoneroWalletLightUpdateLockedIntegrationTest {
             // a regtest chain locks a transaction output for
             for (round in 1..10) {
                 mine(12, unwatchedAddress())
-                waitScanned(walletAddress, wallet.getPrivateViewKey())
+                LwsSupport.waitScannedToChain(walletAddress, wallet.getPrivateViewKey(), Duration.ofMinutes(8))
                 wallet.sync()
                 if (wallet.getBalance() == dust.multiply(BigInteger.valueOf(dustCount.toLong()))) break
             }
@@ -281,7 +266,7 @@ class MoneroWalletLightUpdateLockedIntegrationTest {
             // mines a block, and reads the wallet again until the chain holds it
             for (round in 1..20) {
                 if (daemon.getTxPoolHashes().contains(relayed[0])) mine(1, unwatchedAddress())
-                waitScanned(walletAddress, wallet.getPrivateViewKey())
+                LwsSupport.waitScannedToChain(walletAddress, wallet.getPrivateViewKey(), Duration.ofMinutes(8))
                 wallet.sync()
                 if (wallet.getTxs(MoneroTxQuery().apply { hash = relayed[0] }).single().isConfirmed == true) break
                 Thread.sleep(1000)

@@ -62,21 +62,6 @@ class MoneroWalletLightSweepIntegrationTest {
         }
     }
 
-    // the server scans the blocks of an account behind the chain, which the other tests keep mining:
-    // this waits longer than the minute of LwsSupport.waitScannedToChain, whose deadline a busy
-    // scanner of many accounts passes
-    private fun waitScanned(address: String, viewKey: String) {
-        val deadline = System.nanoTime() + Duration.ofMinutes(8).toNanos()
-        while (true) {
-            val info = LwsSupport.post("/get_address_info", """{"address":"$address","view_key":"$viewKey"}""")
-            val scanned = Regex("\"scanned_block_height\": ?([0-9]+)").find(info)?.groupValues?.get(1)?.toLong()
-            val chain = Regex("\"blockchain_height\": ?([0-9]+)").find(info)?.groupValues?.get(1)?.toLong()
-            if (scanned != null && chain != null && scanned >= chain) return
-            if (System.nanoTime() >= deadline) throw MoneroError("the scan never reached the height of the chain: it is at $scanned of $chain")
-            Thread.sleep(1000)
-        }
-    }
-
     /**
      * An address of mainnet that no account of the server watches, which the blocks that the sweeps
      * need pay their coinbases to: nobody's balance moves with them. A keys-only wallet has the
@@ -100,7 +85,7 @@ class MoneroWalletLightSweepIntegrationTest {
             for (round in 1..10) {
                 mine(coinbases, wallet.getPrimaryAddress())
                 mine(63, unwatchedAddress())
-                waitScanned(wallet.getPrimaryAddress(), wallet.getPrivateViewKey())
+                LwsSupport.waitScannedToChain(wallet.getPrimaryAddress(), wallet.getPrivateViewKey(), Duration.ofMinutes(8))
                 wallet.sync()
                 if (wallet.getUnlockedBalance() > BigInteger.ZERO) return wallet
             }
@@ -195,7 +180,7 @@ class MoneroWalletLightSweepIntegrationTest {
             // a regtest chain locks a transaction output for
             for (round in 1..10) {
                 mine(12, unwatchedAddress())
-                waitScanned(walletAddress, wallet.getPrivateViewKey())
+                LwsSupport.waitScannedToChain(walletAddress, wallet.getPrivateViewKey(), Duration.ofMinutes(8))
                 wallet.sync()
                 if (wallet.getBalance() == dust.multiply(BigInteger.valueOf(146L))) break
             }
@@ -290,7 +275,7 @@ class MoneroWalletLightSweepIntegrationTest {
             // mines a block, and reads the wallet again until the chain holds it
             for (round in 1..20) {
                 if (daemon.getTxPoolHashes().contains(tx.hash)) mine(1, unwatchedAddress())
-                waitScanned(walletAddress, wallet.getPrivateViewKey())
+                LwsSupport.waitScannedToChain(walletAddress, wallet.getPrivateViewKey(), Duration.ofMinutes(8))
                 wallet.sync()
                 if (wallet.getTxs(MoneroTxQuery().apply { hash = tx.hash }).single().isConfirmed == true) break
                 Thread.sleep(1000)

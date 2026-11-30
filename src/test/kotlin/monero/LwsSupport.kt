@@ -70,10 +70,12 @@ object LwsSupport {
      *
      * @param address is the address of the account
      * @param viewKey is the private view key of the account
-     * @throws MoneroError if the scan does not reach the height of the chain in a minute
+     * @param timeout is how long the scan has to reach the height of the chain, which a scanner that serves the
+     * accounts of the other tests can need more than the minute of the default
+     * @throws MoneroError if the scan does not reach the height of the chain in the timeout
      */
-    fun waitScannedToChain(address: String, viewKey: String) {
-        waitScanned(address, viewKey, null)
+    fun waitScannedToChain(address: String, viewKey: String, timeout: Duration = Duration.ofMinutes(1)) {
+        waitScanned(address, viewKey, null, timeout)
     }
 
     /**
@@ -82,15 +84,18 @@ object LwsSupport {
      * @param address is the address of the account
      * @param viewKey is the private view key of the account
      * @param height is the block height the account has to reach, or null for the height of the chain
-     * @throws MoneroError if the scan does not reach the height in a minute
+     * @param timeout is how long the scan has to reach the height
+     * @throws MoneroError if the scan does not reach the height in the timeout
      */
-    fun waitScanned(address: String, viewKey: String, height: Long?) {
-        val deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos()
+    fun waitScanned(address: String, viewKey: String, height: Long? = null, timeout: Duration = Duration.ofMinutes(1)) {
+        val deadline = System.nanoTime() + timeout.toNanos()
         while (true) {
             val info = post("/get_address_info", """{"address":"$address","view_key":"$viewKey"}""")
             val scanned = Regex("\"scanned_block_height\": ?([0-9]+)").find(info)?.groupValues?.get(1)?.toLong()
             val target = height ?: Regex("\"blockchain_height\": ?([0-9]+)").find(info)?.groupValues?.get(1)?.toLong()
-            if (scanned != null && scanned == target) return
+            // the scanner can scan past the target while this waits for it, so a scan that went past the
+            // target counts as one that reached it
+            if (scanned != null && target != null && scanned >= target) return
             if (System.nanoTime() >= deadline) throw MoneroError("the scan never reached ${height ?: "the height of the chain"}: it is at $scanned ($info)")
             Thread.sleep(500)
         }
