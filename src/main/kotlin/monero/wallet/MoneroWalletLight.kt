@@ -522,6 +522,11 @@ class MoneroWalletLight private constructor(private val handle: Pointer) : AutoC
      * finish first: the close waits behind them on the thread of the wallet's calls. Every call of a closed wallet
      * fails with "Wallet is closed", except the ones that need no wallet, and closing it again does nothing.
      *
+     * The wait has no way out that a full wallet has: its requestShutdown() stops a sync that holds its close, and
+     * the c abi of monero-c gives that call to full wallets alone, so a light wallet cannot stop a sync that waits
+     * on a server that does not answer, and the close cannot be interrupted either. Set the timeoutMs of the
+     * connection that the wallet was made with to bound how long a call, and the close behind it, can wait.
+     *
      * @param save is whether to save the wallet before closing it, which a light wallet does not support, so it
      * has to be false
      * @throws MoneroError if a save is asked for, which a light wallet does not support
