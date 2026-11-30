@@ -2,6 +2,7 @@ package monero.internal
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import monero.common.MoneroError
@@ -162,5 +163,109 @@ class NativeWorkerTest {
         assertTrue(queuedRan.get(), "the close returned before a call that was queued ran")
         running.get(10, TimeUnit.SECONDS)
         queued.get(10, TimeUnit.SECONDS)
+    }
+
+    // a pool that lost its only thread with the final task still queued never runs the task on its own: the
+    // close drains the queue and runs the plain task itself, since a queue entry that it drops releases
+    // nothing its owner holds
+    @Test
+    fun testCloseRunsTheFinalTaskOfALostWorker() {
+        val worker = NativeWorker("test", "The test is closed")
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val running = CompletableFuture.runAsync {
+            worker.call {
+                started.countDown()
+                try {
+                    release.await()
+                } catch (e: InterruptedException) {
+                    // the drain of the queue interrupts the call that is running
+                }
+            }
+        }
+        assertTrue(started.await(10, TimeUnit.SECONDS))
+
+        // the thread of the worker dies with the final task still queued, which the worker reads from its
+        // record of the thread: one that is no longer alive
+        val threads = NativeWorker::class.java.getDeclaredField("thread")
+        threads.isAccessible = true
+        threads.set(worker, Thread("dead"))
+
+        val ran = AtomicBoolean(false)
+        worker.runFinal { ran.set(true) }
+
+        assertTrue(ran.get(), "the final task of a lost worker was dropped")
+        running.get(10, TimeUnit.SECONDS)
+    }
+
+    // a call that the drain of the queue of a lost worker cancels fails as the loss of the worker, and not
+    // as the owner being closed: a close that ends cleanly runs the calls that are queued
+    @Test
+    fun testCallThatTheCloseOfALostWorkerDropsNamesTheLostWorker() {
+        val worker = NativeWorker("test", "The test is closed")
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val running = CompletableFuture.runAsync {
+            worker.call {
+                started.countDown()
+                try {
+                    release.await()
+                } catch (e: InterruptedException) {
+                    // the drain of the queue interrupts the call that is running
+                }
+            }
+        }
+        assertTrue(started.await(10, TimeUnit.SECONDS))
+        val dead = Thread { }
+        dead.start()
+        dead.join(10000)
+        val threads = NativeWorker::class.java.getDeclaredField("thread")
+        threads.isAccessible = true
+        threads.set(worker, dead)
+
+        val dropped = CompletableFuture.runAsync { worker.call { 1 } }
+
+        // the call is queued behind the running one when the close starts
+        Thread.sleep(100)
+        worker.runFinal { }
+
+        val failure = assertThrows(ExecutionException::class.java) { dropped.get(10, TimeUnit.SECONDS) }
+        val error = failure.cause as MoneroError
+        assertEquals("The worker test lost its thread before the call ran", error.message)
+        running.get(10, TimeUnit.SECONDS)
+    }
+
+    // a worker that never started, which a close that races the first calls of a fresh owner leaves
+    // behind, drops its calls as the message of the close: the owner is closed by then
+    @Test
+    fun testCallThatTheCloseOfAWorkerThatNeverStartedReadsAsTheClosedMessage() {
+        val worker = NativeWorker("test", "The test is closed")
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val running = CompletableFuture.runAsync {
+            worker.call {
+                started.countDown()
+                try {
+                    release.await()
+                } catch (e: InterruptedException) {
+                    // the drain of the queue interrupts the call that is running
+                }
+            }
+        }
+        assertTrue(started.await(10, TimeUnit.SECONDS))
+        val threads = NativeWorker::class.java.getDeclaredField("thread")
+        threads.isAccessible = true
+        threads.set(worker, Thread("never started"))
+
+        val dropped = CompletableFuture.runAsync { worker.call { 1 } }
+
+        // the call is queued behind the running one when the close starts
+        Thread.sleep(100)
+        worker.runFinal { }
+
+        val failure = assertThrows(ExecutionException::class.java) { dropped.get(10, TimeUnit.SECONDS) }
+        val error = failure.cause as MoneroError
+        assertEquals("The test is closed", error.message)
+        running.get(10, TimeUnit.SECONDS)
     }
 }

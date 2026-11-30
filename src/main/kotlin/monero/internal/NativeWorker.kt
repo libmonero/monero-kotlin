@@ -8,6 +8,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import monero.common.MoneroError
 
 /**
@@ -17,7 +18,7 @@ import monero.common.MoneroError
  * The stack is 8 MB, as the main thread of Linux: the default of a thread of the JVM is 1 MB, and monero-cpp parses
  * JSON by recursion.
  */
-internal class NativeWorker(name: String, private val closedMessage: String) : AutoCloseable {
+internal class NativeWorker(private val name: String, private val closedMessage: String) : AutoCloseable {
 
     @Volatile private var thread: Thread? = null
 
@@ -49,9 +50,12 @@ internal class NativeWorker(name: String, private val closedMessage: String) : A
         } catch (e: ExecutionException) {
             throw e.cause ?: e
         } catch (e: CancellationException) {
-            // a call whose task the close dropped from the queue, which only a lost worker thread leaves
-            // behind, reads as the closed message and not as a framework error
-            throw MoneroError(closedMessage, e)
+            // a call whose task the close dropped from the queue. A worker that never started, which a close
+            // that races the first calls of a fresh owner leaves behind, is the owner closing under the call,
+            // and only a worker that had a thread and lost it is a loss that the caller can tell from the
+            // message of the close
+            val lost = thread?.state == Thread.State.TERMINATED
+            throw MoneroError(if (lost) "The worker $name lost its thread before the call ran" else closedMessage, e)
         } catch (e: InterruptedException) {
             future.cancel(false)
             Thread.currentThread().interrupt()
@@ -62,17 +66,24 @@ internal class NativeWorker(name: String, private val closedMessage: String) : A
     /**
      * Run the last task of the worker and stop the thread after it, waiting for it whatever interrupts come: the
      * task releases what its owner holds, and a queue entry that an interrupt of the caller cancels would leak it.
+     * The task runs on the thread of the worker, or on the thread that calls this when the worker lost its thread
+     * with the task still queued, and a task that neither ran nor failed was dropped from the queue, which is an
+     * error: what it releases stays where it is.
      */
     fun runFinal(task: () -> Unit) {
         val failure = arrayOfNulls<Throwable>(1)
+        val ran = AtomicBoolean(false)
         executor.execute {
             try {
                 task()
             } catch (t: Throwable) {
                 failure[0] = t
+            } finally {
+                ran.set(true)
             }
         }
         close()
+        if (!ran.get()) throw MoneroError("The final task of the worker $name was dropped from its queue, and what it releases is not released")
         val error = failure[0]
         if (error != null) throw error
     }
@@ -87,13 +98,16 @@ internal class NativeWorker(name: String, private val closedMessage: String) : A
         executor.shutdown()
         var interrupted = false
         while (!executor.isTerminated) {
-            // a pool that lost its only thread with tasks still queued never terminates on its own, and the
-            // calls that wait on the queued tasks wait with it: the queue is dropped when that happens, which
-            // those calls read as the message of the close
+            // a pool that has no thread with tasks still queued never terminates on its own, and the calls
+            // that wait on the queued tasks wait with it: the queue is drained when that happens, which a
+            // shutdown that races the start of the worker reaches as well as a thread that died
             val worker = thread
             if (worker != null && !worker.isAlive && !executor.queue.isEmpty()) {
+                // a call that the drain cancels reads as the loss of the worker, and a plain task, which the
+                // final task of runFinal is, runs on the thread that closes: a queue entry that the drain
+                // drops releases nothing its owner holds
                 for (task in executor.shutdownNow()) {
-                    if (task is Future<*>) task.cancel(false)
+                    if (task is Future<*>) task.cancel(false) else task.run()
                 }
             } else {
                 try {
