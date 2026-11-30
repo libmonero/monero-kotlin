@@ -214,9 +214,9 @@ class MoneroWalletLight private constructor(private val handle: Pointer) : AutoC
         // the same refusal as the one of a transfer that relays: a wallet that only reads cannot sign what it
         // builds, so what it would submit is garbage that the server refuses
         if (config.relay == true && isViewOnly()) throw MoneroError("Cannot relay from a view-only wallet")
-        for (index in listOfNotNull(config.accountIndex) + config.subaddressIndices.orEmpty()) {
-            if (index < 0) throw MoneroError("The index $index of the config of the sweep is negative")
-        }
+        // the same refusal as the one of a transfer, since a sweep carries the same config across the same
+        // abi
+        MoneroUtils.validateTxConfig(config)
         return run { lib, h ->
             val out = PointerByReference()
             val result = MoneroNative.txSetsResult(lib.monero_wallet_sweep_unlocked(h, MoneroJson.serialize(config), out), out)
@@ -242,9 +242,9 @@ class MoneroWalletLight private constructor(private val handle: Pointer) : AutoC
         // the same refusal as the one of a transfer that relays: a wallet that only reads cannot sign what it
         // builds, so what it would submit is garbage that the server refuses
         if (config.relay == true && isViewOnly()) throw MoneroError("Cannot relay from a view-only wallet")
-        for (index in listOfNotNull(config.accountIndex) + config.subaddressIndices.orEmpty()) {
-            if (index < 0) throw MoneroError("The index $index of the config of the sweep is negative")
-        }
+        // the same refusal as the one of a transfer, since a sweep carries the same config across the same
+        // abi
+        MoneroUtils.validateTxConfig(config)
         return run { lib, h ->
             val out = PointerByReference()
             val result = MoneroNative.txSetsResult(lib.monero_wallet_sweep_output(h, MoneroJson.serialize(config), out), out)

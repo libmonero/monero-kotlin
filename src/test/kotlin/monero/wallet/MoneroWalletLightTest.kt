@@ -330,6 +330,34 @@ class MoneroWalletLightTest {
     }
 
     @Test
+    fun sweepUnlocked_WithANegativeFee_IsAnError() {
+        val wallet = MoneroWalletLight.createWallet(config(), offlineConnection)
+        try {
+            val txConfig = MoneroTxConfig()
+            txConfig.address = "48W9YHwPzRz9aPTeXCA6kmSpW6HsvmWx578jj3of2gT3JwZzwTf33amESBoNDkL6SVK34Q2HTKqgYbGyE1hBws3wCrcBDR2"
+            txConfig.fee = BigInteger.valueOf(-5)
+            val error = assertFailsWith<MoneroError> { wallet.sweepUnlocked(txConfig) }
+            assertEquals("The amount -5 of the config of the transaction is negative", error.message)
+        } finally {
+            wallet.close()
+        }
+    }
+
+    @Test
+    fun sweepOutput_WithANegativeFee_IsAnError() {
+        val wallet = MoneroWalletLight.createWallet(config(), offlineConnection)
+        try {
+            val txConfig = MoneroTxConfig()
+            txConfig.address = "48W9YHwPzRz9aPTeXCA6kmSpW6HsvmWx578jj3of2gT3JwZzwTf33amESBoNDkL6SVK34Q2HTKqgYbGyE1hBws3wCrcBDR2"
+            txConfig.fee = BigInteger.valueOf(-5)
+            val error = assertFailsWith<MoneroError> { wallet.sweepOutput(txConfig) }
+            assertEquals("The amount -5 of the config of the transaction is negative", error.message)
+        } finally {
+            wallet.close()
+        }
+    }
+
+    @Test
     fun signTxs_WithHexThatIsNotAnUnsignedSet_IsAnError() {
         val wallet = MoneroWalletLight.createWallet(config(), offlineConnection)
         try {
