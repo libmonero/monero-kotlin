@@ -399,6 +399,17 @@ class MoneroWalletLightTest {
     }
 
     @Test
+    fun sync_WithANegativeStartHeight_IsAnError() {
+        val wallet = MoneroWalletLight.createWallet(config(), offlineConnection)
+        try {
+            val error = assertFailsWith<MoneroError> { wallet.sync(-1) }
+            assertEquals("The start height -1 of the sync is negative", error.message)
+        } finally {
+            wallet.close()
+        }
+    }
+
+    @Test
     fun closeWithASave_IsNotSupported() {
         val wallet = MoneroWalletLight.createWallet(config(), offlineConnection)
         val error = assertFailsWith<MoneroError> { wallet.close(true) }

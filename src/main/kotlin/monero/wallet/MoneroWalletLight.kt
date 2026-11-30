@@ -121,10 +121,14 @@ class MoneroWalletLight private constructor(private val handle: Pointer) : AutoC
      * server to import the account from it again, which a server that charges for a rescan refuses with an error,
      * and a height at or above it changes nothing
      * @return the result of the sync
-     * @throws MoneroError if the wallet is closed, or it is not connected to the server
+     * @throws MoneroError if the wallet is closed, it is not connected to the server, or the start height is
+     * negative
      */
     fun sync(startHeight: Long? = null): MoneroSyncResult {
         checkNotClosed()
+        // the same refusal at the boundary as the one of a tx config: a negative height is not one a chain
+        // has, and handing it to the c abi asks the server for an import from a height that does not exist
+        if (startHeight != null && startHeight < 0) throw MoneroError("The start height $startHeight of the sync is negative")
         return json { lib, h, out -> lib.monero_wallet_sync(h, startHeight?.let { LongByReference(it) }, null, out) }
     }
 
