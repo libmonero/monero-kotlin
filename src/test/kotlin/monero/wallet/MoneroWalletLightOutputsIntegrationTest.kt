@@ -1,6 +1,5 @@
 package monero.wallet
 
-import java.math.BigInteger
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

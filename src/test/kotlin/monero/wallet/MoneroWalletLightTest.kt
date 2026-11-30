@@ -3,7 +3,6 @@ package monero.wallet
 import org.junit.jupiter.api.Tag
 import java.math.BigInteger
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeoutException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.BeforeTest

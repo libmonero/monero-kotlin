@@ -1,16 +1,10 @@
 package monero.wallet
 
 import java.net.URI
-import java.net.http.HttpClient
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.io.IOException
 import java.math.BigInteger
-import java.time.Duration
-import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,8 +41,6 @@ import org.junit.jupiter.api.Tag
 @Order(1)
 @Tag("integration")
 class MoneroWalletLightIntegrationTest {
-
-    
 
     // the throwaway regtest account of the captures, whose ground truth the tests assert
     private val address = "49MNnnrtLzj5vsWsHya28tKFPTcYfEnEYLfCqogA6Dw1TeqvHv5uRPTgjXSyD9pSoPVae3oZe3R5xHsGeC4VapjRV2m6gGj"
