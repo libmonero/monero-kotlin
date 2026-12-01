@@ -1,0 +1,36 @@
+name: Publish
+
+# Publishes the library to Maven Central through the Central Portal's upload API.
+# Everything this workflow needs is repository secrets: the portal token of the
+# namespace owner and the signing key. See PUBLISHING.md.
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the signed bundle
+        run: >
+          ./gradlew centralBundle
+          -PsigningKey="${{ secrets.SIGNING_KEY }}"
+          -PsigningPassword="${{ secrets.SIGNING_PASSWORD }}"
+
+      - name: Upload to the Central Portal
+        env:
+          CENTRAL_TOKEN: ${{ secrets.CENTRAL_TOKEN }}
+        run: >
+          curl -f -X POST
+          https://central.sonatype.com/api/v1/publisher/upload
+          -H "Authorization: Bearer $CENTRAL_TOKEN"
+          -F bundle=@build/central-bundle.zip

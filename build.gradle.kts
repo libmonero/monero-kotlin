@@ -16,6 +16,7 @@ plugins {
     kotlin("jvm") version "2.1.20"
     `java-library`
     `maven-publish`
+    `signing`
     jacoco
 }
 
@@ -46,13 +47,69 @@ kotlin {
     jvmToolchain(21)
 }
 
-// publishToMavenLocal puts the library in the local repository of Maven, which a Gradle project reads with mavenLocal()
+// publishToMavenLocal puts the library in the local repository of Maven, which a Gradle project reads with mavenLocal().
+// With the Central credentials and the signing key in the environment, publish publishes to Maven Central instead: see PUBLISHING.md
 publishing {
+    repositories {
+        maven {
+            name = "CentralBundle"
+            url = uri(layout.buildDirectory.dir("central-bundle"))
+        }
+    }
     publications {
         create<MavenPublication>("maven") {
             from(components["java"])
+            pom {
+                name.set("monero-kotlin")
+                description.set("Kotlin bindings for monero, over the C ABI of monero-c")
+                url.set("https://github.com/libmonero/monero-kotlin")
+                licenses {
+                    license {
+                        name.set("The MIT License")
+                        url.set("https://opensource.org/license/mit")
+                    }
+                }
+                developers {
+                    developer {
+                        id.set("everoddandeven")
+                        name.set("everoddandeven")
+                    }
+                    developer {
+                        id.set("mycomputercrashsalot")
+                        name.set("mycomputercrashsalot")
+                    }
+                }
+                scm {
+                    connection.set("scm:git:https://github.com/libmonero/monero-kotlin.git")
+                    developerConnection.set("scm:git:https://github.com/libmonero/monero-kotlin.git")
+                    url.set("https://github.com/libmonero/monero-kotlin")
+                }
+            }
         }
     }
+}
+
+// The artifacts of Maven Central are signed. The key comes from the environment, never from the repository:
+// SIGNING_KEY is the ASCII-armored private key, SIGNING_PASSWORD the passphrase of that key
+signing {
+    val signingKey: String? by project
+    val signingPassword: String? by project
+    if (signingKey != null) {
+        useInMemoryPgpKeys(signingKey, signingPassword)
+        sign(publishing.publications["maven"])
+    }
+}
+
+// The Central Portal takes a zip of a maven repository layout: the CentralBundle repository below
+// collects the signed artifacts of the maven publication into build/central-bundle, and the
+// centralBundle task zips them into the bundle that the portal's upload API takes
+tasks.register<Zip>("centralBundle") {
+    description = "Builds the bundle that the Central Portal uploads: the signed publication as a zip"
+    group = "publishing"
+    dependsOn("publishMavenPublicationToCentralBundleRepository")
+    archiveFileName.set("central-bundle.zip")
+    destinationDirectory.set(layout.buildDirectory)
+    from(layout.buildDirectory.dir("central-bundle"))
 }
 
 // What the tests ran and how it ended, on the console as they go: TestLogExtension logs each one, and these show their results and what they print
