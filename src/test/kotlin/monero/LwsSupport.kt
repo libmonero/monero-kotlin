@@ -8,6 +8,7 @@ import java.io.IOException
 import java.time.Duration
 import kotlin.test.assertTrue
 import monero.common.MoneroError
+import monero.common.MoneroJson
 
 /**
  * The monero-lws of the integration tests: the probe that waits for it to answer, the post it takes and the wait for
@@ -90,15 +91,19 @@ object LwsSupport {
     fun waitScanned(address: String, viewKey: String, height: Long? = null, timeout: Duration = Duration.ofMinutes(1)) {
         val deadline = System.nanoTime() + timeout.toNanos()
         while (true) {
+            // the daemon names the height of the chain, which is the target when the call does not name one, and
+            // which a scan of the chain can never be above
+            val chain = RegtestSupport.daemonConnection().use {
+                MoneroJson.mapper.readTree(it.sendPathRequest("get_height", timeoutMs = 2000)).path("height").asLong(-1)
+            }
+            val target = height ?: chain
             val info = post("/get_address_info", """{"address":"$address","view_key":"$viewKey"}""")
             val scanned = Regex("\"scanned_block_height\": ?([0-9]+)").find(info)?.groupValues?.get(1)?.toLong()
-            val start = Regex("\"start_height\": ?([0-9]+)").find(info)?.groupValues?.get(1)?.toLong()
-            val target = height ?: Regex("\"blockchain_height\": ?([0-9]+)").find(info)?.groupValues?.get(1)?.toLong()
-            // the scanner can scan past the target while this waits for it, so a scan that went past the
-            // target counts as one that reached it. An account that the scanner has not reached yet answers
-            // a sentinel height for every field of its state, which is at or past any target yet scanned
-            // nothing: only a scan that left the height it started from is a scan that ran
-            if (scanned != null && target != null && scanned >= target && start != null && scanned > start) return
+            // a server answers an account that its scanner has not taken up yet with the height of the last checkpoint
+            // of its database, which no chain of these tests is near, so a scan above the chain does not count as one.
+            // the scanner can scan past the target while this waits for it, so a scan that went past the target
+            // counts as one that reached it
+            if (scanned != null && scanned >= target && scanned <= chain) return
             if (System.nanoTime() >= deadline) throw MoneroError("the scan never reached ${height ?: "the height of the chain"}: it is at $scanned ($info)")
             Thread.sleep(500)
         }
