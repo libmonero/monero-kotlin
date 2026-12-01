@@ -22,10 +22,11 @@ internal class NativeWorker(private val name: String, private val closedMessage:
 
     @Volatile private var thread: Thread? = null
 
-    // whether the thread of the worker was alive when its close began, which a call that the close then
-    // dropped from the queue reads: a close that began on a live thread is one that ended its calls, while
-    // a close that found the thread already dead is a loss that the caller can tell from the close's message
-    @Volatile private var closedOnLiveThread = false
+    // whether the thread of the worker had already terminated when its close began, which a call that
+    // the close then drops from the queue reads: a close that began before the worker started or while
+    // its thread was alive is the owner closing under the call, and only a worker whose thread had
+    // already terminated is a loss that the caller can tell from the message
+    @Volatile private var threadWasTerminatedWhenClosed = false
 
     // the pool is taken raw, since the close needs its queue: the wrapper of newSingleThreadExecutor hides it
     private val executor = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, LinkedBlockingQueue()) { task ->
@@ -56,13 +57,11 @@ internal class NativeWorker(private val name: String, private val closedMessage:
             throw e.cause ?: e
         } catch (e: CancellationException) {
             // a call whose task the close dropped from the queue. A worker that never started, which a close
-            // that races the first calls of a fresh owner leaves behind, and a close that began on a live
-            // thread, which ended its calls and dropped the ones that queued behind its shutdown, are the
-            // owner closing under the call, and only a close that found the thread of a started worker
-            // already dead is a loss that the caller can tell from the message of the close
-            val worker = thread
-            val started = worker != null && worker.state != Thread.State.NEW
-            val lost = started && !closedOnLiveThread
+            // that races the first calls of a fresh owner leaves behind, and a close that began while its
+            // thread was alive or before the thread started, are the owner closing under the call, and
+            // only a worker whose thread had already terminated when its close began is a loss that the
+            // caller can tell from the message of the close
+            val lost = threadWasTerminatedWhenClosed
             throw MoneroError(if (lost) "The worker $name lost its thread before the call ran" else closedMessage, e)
         } catch (e: InterruptedException) {
             future.cancel(false)
@@ -103,7 +102,7 @@ internal class NativeWorker(private val name: String, private val closedMessage:
      * interrupt of the closing thread is held and restored when the calls have ended.
      */
     override fun close() {
-        closedOnLiveThread = thread?.isAlive == true
+        threadWasTerminatedWhenClosed = thread?.state == Thread.State.TERMINATED
         executor.shutdown()
         var interrupted = false
         while (!executor.isTerminated) {
