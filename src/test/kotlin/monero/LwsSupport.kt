@@ -92,10 +92,13 @@ object LwsSupport {
         while (true) {
             val info = post("/get_address_info", """{"address":"$address","view_key":"$viewKey"}""")
             val scanned = Regex("\"scanned_block_height\": ?([0-9]+)").find(info)?.groupValues?.get(1)?.toLong()
+            val start = Regex("\"start_height\": ?([0-9]+)").find(info)?.groupValues?.get(1)?.toLong()
             val target = height ?: Regex("\"blockchain_height\": ?([0-9]+)").find(info)?.groupValues?.get(1)?.toLong()
             // the scanner can scan past the target while this waits for it, so a scan that went past the
-            // target counts as one that reached it
-            if (scanned != null && target != null && scanned >= target) return
+            // target counts as one that reached it. An account that the scanner has not reached yet answers
+            // a sentinel height for every field of its state, which is at or past any target yet scanned
+            // nothing: only a scan that left the height it started from is a scan that ran
+            if (scanned != null && target != null && scanned >= target && start != null && scanned > start) return
             if (System.nanoTime() >= deadline) throw MoneroError("the scan never reached ${height ?: "the height of the chain"}: it is at $scanned ($info)")
             Thread.sleep(500)
         }
