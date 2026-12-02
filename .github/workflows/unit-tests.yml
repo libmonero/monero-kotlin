@@ -155,7 +155,7 @@ jobs:
       - name: Fail when a missing fixture or library skipped the tests
         if: always()
         run: |
-          skipped=$(grep -h 'skipped message=' test-results/TEST-*.xml | grep -E 'monero-c did not load|has no light wallet|no monerod at|no monero-wallet-rpc at|went away|no monero-lws at' || true)
+          skipped=$(grep -h '<skipped' test-results/TEST-*.xml | grep -E 'monero-c did not load|has no light wallet|no monerod at|no monero-wallet-rpc at|went away|no monero-lws at' || true)
           if [ -n "$skipped" ]; then
             echo "::error::the run skipped tests on a fixture or a library that is missing"
             echo "$skipped" | head -20
