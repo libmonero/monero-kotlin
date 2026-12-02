@@ -90,6 +90,26 @@ val requireMoneroC by tasks.registering {
         if (libraries.isEmpty()) {
             throw GradleException("$moneroCNative has no <abi>/libmonero_c.so (or jni/<abi>/libmonero_c.so in an archive)")
         }
+
+        // the light wallet of the sources needs the light functions of the c abi, which a library of a monero-c
+        // without them does not have: an AAR of it loads and dies on the phone with an UnsatisfiedLinkError. The
+        // exported names live in the dynamic symbol table, whose strings are in the file (ISO_8859_1 keeps the
+        // bytes one to one)
+        val lightFunctions = listOf(
+            "monero_wallet_light_create", "monero_wallet_light_open",
+            "monero_wallet_light_wallet_exists", "monero_wallet_light_get_unrefined_spend_count"
+        )
+        for (library in libraries) {
+            val text = String(library.readBytes(), Charsets.ISO_8859_1)
+            val missing = lightFunctions.filter { function -> text.indexOf(function) < 0 }
+            if (missing.isNotEmpty()) {
+                throw GradleException(
+                    "$library has no light wallet functions (${missing.joinToString()}): the library needs a " +
+                        "monero-c with the light wallet surface of the c abi, which the releases of the light wallet " +
+                        "line of monero-c carry"
+                )
+            }
+        }
     }
 }
 
