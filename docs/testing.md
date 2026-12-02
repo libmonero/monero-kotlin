@@ -47,9 +47,8 @@ A server has one open wallet, so the first one holds the wallet that the tests s
 | `MONERO_C_TEST_WALLET_RPC_URI` | the URI of the first wallet RPC server |
 | `MONERO_C_TEST_WALLET_RPC_USERNAME` | the username of the wallet RPC servers |
 | `MONERO_C_TEST_WALLET_RPC_PASSWORD` | the password of the wallet RPC servers |
-| `MONERO_TAG` | the tag of the images of the containers |
 
-The images are `ghcr.io/libmonero/monero-daemon-rpc` and `ghcr.io/libmonero/monero-wallet-rpc`. The nodes have a difficulty of 1, since the tests mine hundreds of blocks with `generateblocks`.
+The images are `ghcr.io/libmonero/monero-daemon-rpc` and `ghcr.io/libmonero/monero-wallet-rpc`, which the compose pins by digest: a move to another build of them changes the digests of `src/test/docker/docker-compose.yml`, which its header names. The nodes have a difficulty of 1, since the tests mine hundreds of blocks with `generateblocks`.
 
 ## Logs
 
