@@ -100,8 +100,23 @@ val requireMoneroC by tasks.registering {
             "monero_wallet_light_wallet_exists", "monero_wallet_light_get_unrefined_spend_count"
         )
         for (library in libraries) {
-            val text = String(library.readBytes(), Charsets.ISO_8859_1)
-            val missing = lightFunctions.filter { function -> text.indexOf(function) < 0 }
+            // the names are in the strings of the file, which ISO_8859_1 reads one byte to one char. The file is
+            // scanned in chunks with an overlap, since an unstripped build is hundreds of megabytes
+            val missing = lightFunctions.toMutableSet()
+            library.inputStream().use { input ->
+                val chunk = ByteArray(1 shl 20)
+                var carry = ByteArray(0)
+                while (missing.isNotEmpty()) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    val window = ByteArray(carry.size + n)
+                    carry.copyInto(window)
+                    chunk.copyInto(window, carry.size, 0, n)
+                    val text = String(window, Charsets.ISO_8859_1)
+                    missing.removeAll { function -> text.indexOf(function) >= 0 }
+                    carry = window.copyOfRange(maxOf(0, window.size - 64), window.size)
+                }
+            }
             if (missing.isNotEmpty()) {
                 throw GradleException(
                     "$library has no light wallet functions (${missing.joinToString()}): the library needs a " +
