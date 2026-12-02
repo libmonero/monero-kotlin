@@ -5,6 +5,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import monero.common.MoneroError
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -148,7 +149,7 @@ class NativeWorkerTest {
         NativeWorker("test", "The test is closed").use { worker ->
             val started = CountDownLatch(1)
             val release = CountDownLatch(1)
-            val error = arrayOfNulls<MoneroError>(1)
+            val error = AtomicReference<MoneroError?>()
             val held = AtomicBoolean(false)
             val caller = Thread {
                 try {
@@ -157,7 +158,7 @@ class NativeWorkerTest {
                         release.await()
                     }
                 } catch (e: MoneroError) {
-                    error[0] = e
+                    error.set(e)
                     held.set(Thread.currentThread().isInterrupted)
                 }
             }
@@ -168,7 +169,7 @@ class NativeWorkerTest {
             caller.join(10000)
             release.countDown()
 
-            assertEquals("Interrupted while waiting for monero-c", error[0]!!.message)
+            assertEquals("Interrupted while waiting for monero-c", error.get()?.message)
             assertTrue(held.get(), "the interrupt of the caller is not held")
         }
     }

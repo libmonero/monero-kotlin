@@ -78,9 +78,11 @@ class MoneroUtilsTest {
 
         // get integrated address with the payment id omitted, which generates one
         integratedAddress = MoneroUtils.getIntegratedAddress(networkType, primaryAddress)
+        val generatedPaymentId = requireNotNull(integratedAddress.paymentId)
+        val generatedIntegratedAddress = requireNotNull(integratedAddress.integratedAddress)
         assertEquals(primaryAddress, integratedAddress.standardAddress)
-        assertEquals(16, integratedAddress.paymentId!!.length)
-        assertEquals(106, integratedAddress.integratedAddress!!.length)
+        assertEquals(16, generatedPaymentId.length)
+        assertEquals(106, generatedIntegratedAddress.length)
 
         // get integrated address with invalid payment id
         val e = assertFailsWith<MoneroError> { MoneroUtils.getIntegratedAddress(networkType, primaryAddress, "123") }
