@@ -21,6 +21,7 @@ import monero.wallet.model.MoneroKeyImageExportResult
 import monero.wallet.model.MoneroKeyImageImportResult
 import monero.wallet.model.MoneroSyncResult
 import monero.wallet.model.MoneroTxSet
+import monero.wallet.model.MoneroUnsignedTxSet
 import monero.wallet.model.MoneroTxConfig
 import monero.wallet.model.MoneroTxQuery
 import monero.wallet.model.MoneroTxWallet
@@ -327,34 +328,54 @@ private constructor(private val handle: Pointer) : AutoCloseable {
     }
 
     /**
-     * Describe the transactions of an unsigned set, which answers the commitment of the set that [signTxs] takes.
+     * Describe the transactions of an unsigned set, which answers the set bound to the commitment that
+     * [signTxs] checks.
      *
      * @param unsignedTxHex is the hex of the unsigned set, which a transaction of [createTxs] carries
-     * @return the tx set with the structured transactions and the unsignedCommitment of its hex
-     * @throws MoneroError if the wallet is closed or the hex is not the hex of an unsigned set
+     * @return the unsigned set with its commitment
+     * @throws MoneroError if the wallet is closed, the hex is not the hex of an unsigned set, or the
+     * described set answers no commitment
      */
-    fun describeUnsignedTxSet(unsignedTxHex: String): MoneroTxSet {
+    fun describeUnsignedTxSet(unsignedTxHex: String): MoneroUnsignedTxSet {
         checkNotClosed()
         return run { lib, h ->
             val out = PointerByReference()
-            MoneroNative.txSetsResult(lib.monero_wallet_describe_unsigned_tx_set(h, unsignedTxHex, out), out).txSets?.firstOrNull()
+            val described = MoneroNative.txSetsResult(lib.monero_wallet_describe_unsigned_tx_set(h, unsignedTxHex, out), out).txSets?.firstOrNull()
                 ?: throw MoneroError("monero-c did not describe the set")
+            MoneroUnsignedTxSet(unsignedTxHex, described.unsignedCommitment ?: throw MoneroError("monero-c described the set with no commitment"))
         }
     }
 
     /**
-     * Sign the transactions that [createTxs] made without relaying, from the hex of their unsigned set. The wallet
-     * has to hold the spend key of its address, which a wallet that only reads does not have.
+     * Sign the transactions of a described set, which checks that the hex still carries the set that
+     * its commitment names before the wallet signs. The wallet has to hold the spend key of its
+     * address, which a wallet that only reads does not have.
+     *
+     * @param unsignedTxSet is the described set, which [describeUnsignedTxSet] answered
+     * @return the transactions of the signed set
+     * @throws MoneroError if the wallet is closed, the wallet has no spend key, the hex is not the hex
+     * of an unsigned set, or the set does not match the commitment
+     */
+    fun signTxs(unsignedTxSet: MoneroUnsignedTxSet): List<MoneroTxWallet> {
+        return signTxs(unsignedTxSet.unsignedTxHex, unsignedTxSet.unsignedCommitment)
+    }
+
+    /**
+     * Sign the transactions that [createTxs] made without relaying, from the hex of their unsigned set,
+     * without the check of the set: a hex that was swapped or rewritten after its describe is signed
+     * unseen. [describeUnsignedTxSet] answers the set that carries the check. The wallet has to hold
+     * the spend key of its address, which a wallet that only reads does not have.
      *
      * @param unsignedTxHex is the hex of the unsigned set, which a transaction of [createTxs] carries
-     * @param expectedCommitment is the unsignedCommitment that describing the set answered, and the sign
-     * fails if the set does not match it. A null skips the check, which signs whatever set the hex
-     * carries: a hex that was swapped or rewritten after its describe is signed unseen
      * @return the transactions of the signed set
      * @throws MoneroError if the wallet is closed, the wallet has no spend key, or the hex is not the hex of an
      * unsigned set
      */
-    fun signTxs(unsignedTxHex: String, expectedCommitment: String?): List<MoneroTxWallet> {
+    fun signTxs(unsignedTxHex: String): List<MoneroTxWallet> {
+        return signTxs(unsignedTxHex, null)
+    }
+
+    private fun signTxs(unsignedTxHex: String, expectedCommitment: String?): List<MoneroTxWallet> {
         checkNotClosed()
         return run { lib, h ->
             val out = PointerByReference()
