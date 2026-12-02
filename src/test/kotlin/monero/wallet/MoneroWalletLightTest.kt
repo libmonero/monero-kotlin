@@ -215,6 +215,41 @@ class MoneroWalletLightTest {
     }
 
     @Test
+    fun scanTxs_OfAListThatNamesATx_IsAnError() {
+        val wallet = MoneroWalletLight.createWallet(config(), offlineConnection)
+        try {
+            val error = assertFailsWith<MoneroError> { wallet.scanTxs(listOf("d".repeat(64))) }
+            assertEquals("command not supported by light wallet: scanning transactions of ids", error.message)
+        } finally {
+            wallet.close()
+        }
+    }
+
+    @Test
+    fun scanTxs_OfAnEmptyListOnAnOpenWallet_SyncsTheWallet() {
+        val wallet = MoneroWalletLight.createWallet(config(), offlineConnection)
+        try {
+            val error = assertFailsWith<MoneroError> { wallet.scanTxs(emptyList()) }
+            assertEquals("Wallet is not connected to daemon", error.message)
+        } finally {
+            wallet.close()
+        }
+    }
+
+    @Test
+    fun close_WithASave_IsAnErrorThatLeavesTheWalletOpen() {
+        val wallet = MoneroWalletLight.createWallet(config(), offlineConnection)
+        try {
+            val error = assertFailsWith<MoneroError> { wallet.close(true) }
+            assertEquals("monero_wallet_light does not support saving", error.message)
+            // the refused save leaves the wallet open: its keys still read
+            validateMnemonic(wallet.getSeed())
+        } finally {
+            wallet.close()
+        }
+    }
+
+    @Test
     fun relayedHashes_ReadsTheTransactionsOfTheErrorOfARelay() {
         // the three formats that a relay, a submit and a sweep throw, which name the transactions that
         // the server took before one failed

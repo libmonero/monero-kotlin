@@ -141,6 +141,38 @@ class NativeWorkerTest {
         call.get(10, TimeUnit.SECONDS)
     }
 
+    // a caller that an interrupt reaches while it waits for its call reads the interrupt, which is held for
+    // the caller to see, and the call keeps running: the interrupt cancels the wait, not the task
+    @Test
+    fun testCallOfACallerThatAnInterruptReachesWhileItWaitsReadsTheInterrupt() {
+        NativeWorker("test", "The test is closed").use { worker ->
+            val started = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val error = arrayOfNulls<MoneroError>(1)
+            val held = AtomicBoolean(false)
+            val caller = Thread {
+                try {
+                    worker.call {
+                        started.countDown()
+                        release.await()
+                    }
+                } catch (e: MoneroError) {
+                    error[0] = e
+                    held.set(Thread.currentThread().isInterrupted)
+                }
+            }
+            caller.start()
+            assertTrue(started.await(10, TimeUnit.SECONDS))
+            Thread.sleep(100) // the caller is waiting on its call by now
+            caller.interrupt()
+            caller.join(10000)
+            release.countDown()
+
+            assertEquals("Interrupted while waiting for monero-c", error[0]!!.message)
+            assertTrue(held.get(), "the interrupt of the caller is not held")
+        }
+    }
+
     @Test
     fun testCloseWaitsForTheCallsInTheQueue() {
         val worker = NativeWorker("test", "The test is closed")
