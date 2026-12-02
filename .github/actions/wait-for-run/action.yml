@@ -36,9 +36,16 @@ runs:
           sleep 20
         done
         if [ -z "$RUN_ID" ]; then echo "no run of $WORKFLOW for $SHA"; exit 1; fi
-        until [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .status || true)" = "completed" ]; do
+
+        # the wait names a run that never ends, which the timeout of the job would otherwise eat an hour
+        # over without a word
+        STATUS=""
+        for _ in $(seq 1 90); do
+          STATUS=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .status || true)
+          [ "$STATUS" = "completed" ] && break
           sleep 30
         done
+        if [ "$STATUS" != "completed" ]; then echo "the run $RUN_ID of $WORKFLOW did not complete in 45 minutes"; exit 1; fi
         CONCLUSION=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .conclusion)
         if [ "$CONCLUSION" != "success" ]; then
           echo "The run $RUN_ID of $WORKFLOW concluded with $CONCLUSION"; exit 1
