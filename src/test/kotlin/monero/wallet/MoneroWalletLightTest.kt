@@ -401,7 +401,7 @@ class MoneroWalletLightTest {
     fun signTxs_WithHexThatIsNotAnUnsignedSet_IsAnError() {
         val wallet = MoneroWalletLight.createWallet(config(), offlineConnection)
         try {
-            val error = assertFailsWith<MoneroError> { wallet.signTxs("this is not hex") }
+            val error = assertFailsWith<MoneroError> { wallet.signTxs("this is not hex", null) }
             assertEquals("Failed to parse hex.", error.message)
         } finally {
             wallet.close()
