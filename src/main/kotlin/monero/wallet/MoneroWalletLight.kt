@@ -765,6 +765,9 @@ private constructor(private val handle: Pointer) : AutoCloseable {
 
         private fun requireNetworkType(config: MoneroWalletConfig) {
             if (config.networkType == null) throw MoneroError("Must provide wallet network type")
+
+            // the c reads the height as an unsigned number, which a negative one is not
+            if ((config.restoreHeight ?: 0) < 0) throw MoneroError("Wallet restore height cannot be negative: ${config.restoreHeight}")
         }
 
         // the connection handle is only read by the call, which the C ABI documents, so it is freed right after it

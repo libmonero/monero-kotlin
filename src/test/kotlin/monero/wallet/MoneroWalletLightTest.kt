@@ -444,6 +444,14 @@ class MoneroWalletLightTest {
     }
 
     @Test
+    fun createWallet_WithANegativeRestoreHeight_IsAnError() {
+        val walletConfig = config()
+        walletConfig.restoreHeight = -1
+        val error = assertFailsWith<MoneroError> { MoneroWalletLight.createWallet(walletConfig, offlineConnection) }
+        assertEquals("Wallet restore height cannot be negative: -1", error.message)
+    }
+
+    @Test
     fun closeWithASave_IsNotSupported() {
         val wallet = MoneroWalletLight.createWallet(config(), offlineConnection)
         val error = assertFailsWith<MoneroError> { wallet.close(true) }
