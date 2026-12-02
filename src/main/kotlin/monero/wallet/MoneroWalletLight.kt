@@ -40,6 +40,7 @@ import monero.wallet.model.MoneroCheckTx
  * The calls of a wallet run one after the other on a thread of their own, since the C ABI allows one thread per
  * wallet handle.
  */
+@Suppress("TooManyFunctions") // the class is the api of a light wallet, whose surface the interface names
 class MoneroWalletLight
 private constructor(private val handle: Pointer) : AutoCloseable {
 
