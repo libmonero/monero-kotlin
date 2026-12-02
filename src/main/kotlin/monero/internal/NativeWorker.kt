@@ -12,8 +12,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import monero.common.MoneroError
 
 /**
- * One thread for the calls of a daemon or a wallet, which run one after the other. A call that reaches the worker after
- * its close fails with the message of the owner, since a wallet and a daemon say that they are closed in their own words.
+ * One thread for the calls of a daemon or a wallet, which run one after the other. A call that reaches the
+ * worker after its close fails with the message of the owner, since a wallet and a daemon say that they
+ * are closed in their own words.
  *
  * The stack is 8 MB, as the main thread of Linux: the default of a thread of the JVM is 1 MB, and monero-cpp parses
  * JSON by recursion.
@@ -39,6 +40,7 @@ internal class NativeWorker(private val name: String, private val closedMessage:
     /**
      * Run a call on the thread of the worker, and wait for its result. An error of the call is thrown as it is.
      */
+    @Suppress("ThrowsCount") // every failure of a call is its own error, which the caller tells apart by the message
     fun <T> call(task: () -> T): T {
 
         // the worker runs one call at a time: a call that waits on a call of its own worker waits
@@ -83,14 +85,19 @@ internal class NativeWorker(private val name: String, private val closedMessage:
         executor.execute {
             try {
                 task()
-            } catch (t: Throwable) {
+            } catch (t: @Suppress("TooGenericExceptionCaught") Throwable) {
+                // the final task runs whatever it runs, and an error it throws is the caller's to read:
+                // no throwable may escape through the close of the worker, not even an error that no
+                // catalogue names
                 failure[0] = t
             } finally {
                 ran.set(true)
             }
         }
         close()
-        if (!ran.get()) throw MoneroError("The final task of the worker $name was dropped from its queue, and what it releases is not released")
+        if (!ran.get()) throw MoneroError(
+            "The final task of the worker $name was dropped from its queue, and what it releases is not released"
+        )
         val error = failure[0]
         if (error != null) throw error
     }
@@ -111,16 +118,11 @@ internal class NativeWorker(private val name: String, private val closedMessage:
             // shutdown that races the start of the worker reaches as well as a thread that died
             val worker = thread
             if (worker != null && !worker.isAlive && !executor.queue.isEmpty()) {
-                // a call that the drain cancels reads as the loss of the worker, and a plain task, which the
-                // final task of runFinal is, runs on the thread that closes: a queue entry that the drain
-                // drops releases nothing its owner holds
-                for (task in executor.shutdownNow()) {
-                    if (task is Future<*>) task.cancel(false) else task.run()
-                }
+                drain()
             } else {
                 try {
                     // bounded, so the state above is looked for while the last calls end
-                    executor.awaitTermination(50, TimeUnit.MILLISECONDS)
+                    executor.awaitTermination(TERMINATION_POLL_MS, TimeUnit.MILLISECONDS)
                 } catch (e: InterruptedException) {
                     interrupted = true
                 }
@@ -129,7 +131,19 @@ internal class NativeWorker(private val name: String, private val closedMessage:
         if (interrupted) Thread.currentThread().interrupt()
     }
 
+    // a call that the drain cancels reads as the loss of the worker, and a plain task, which the
+    // final task of runFinal is, runs on the thread that closes: a queue entry that the drain
+    // drops releases nothing its owner holds
+    private fun drain() {
+        for (task in executor.shutdownNow()) {
+            if (task is Future<*>) task.cancel(false) else task.run()
+        }
+    }
+
     companion object {
         private const val STACK_SIZE = 8L * 1024 * 1024
+
+        // how long a close waits between its looks at the thread of the worker and its queue
+        private const val TERMINATION_POLL_MS = 50L
     }
 }

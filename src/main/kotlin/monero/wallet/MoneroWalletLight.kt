@@ -40,7 +40,10 @@ import monero.wallet.model.MoneroCheckTx
  * The calls of a wallet run one after the other on a thread of their own, since the C ABI allows one thread per
  * wallet handle.
  */
-class MoneroWalletLight private constructor(private val handle: Pointer) : AutoCloseable {
+class MoneroWalletLight
+private constructor(private val handle: Pointer) : AutoCloseable {
+
+
 
     private val worker = NativeWorker("MoneroWalletLight", "Wallet is closed")
     // volatile: the calls read it from any thread, and the close writes it under its lock
@@ -128,7 +131,9 @@ class MoneroWalletLight private constructor(private val handle: Pointer) : AutoC
         checkNotClosed()
         // the same refusal at the boundary as the one of a tx config: a negative height is not one a chain
         // has, and handing it to the c abi asks the server for an import from a height that does not exist
-        if (startHeight != null && startHeight < 0) throw MoneroError("The start height $startHeight of the sync is negative")
+        if (startHeight != null && startHeight < 0) throw MoneroError(
+            "The start height $startHeight of the sync is negative"
+        )
         return json { lib, h, out -> lib.monero_wallet_sync(h, startHeight?.let { LongByReference(it) }, null, out) }
     }
 
@@ -193,7 +198,10 @@ class MoneroWalletLight private constructor(private val handle: Pointer) : AutoC
         checkNotClosed()
         return run { lib, h ->
             val out = PointerByReference()
-            val result = MoneroNative.json(lib.monero_wallet_get_txs(h, query?.let { MoneroJson.serialize(it) }, out), out, MoneroWalletBlocksResult::class.java)
+            val serialized = query?.let { MoneroJson.serialize(it) }
+            val result = MoneroNative.json(
+                lib.monero_wallet_get_txs(h, serialized, out), out, MoneroWalletBlocksResult::class.java
+            )
             result.getTxs()
         }
     }
@@ -223,7 +231,9 @@ class MoneroWalletLight private constructor(private val handle: Pointer) : AutoC
         MoneroUtils.validateTxConfig(config)
         return run { lib, h ->
             val out = PointerByReference()
-            val result = MoneroNative.txSetsResult(lib.monero_wallet_sweep_unlocked(h, MoneroJson.serialize(config), out), out)
+            val result = MoneroNative.txSetsResult(
+                lib.monero_wallet_sweep_unlocked(h, MoneroJson.serialize(config), out), out
+            )
             result.getTxs()
         }
     }
@@ -251,7 +261,9 @@ class MoneroWalletLight private constructor(private val handle: Pointer) : AutoC
         MoneroUtils.validateTxConfig(config)
         return run { lib, h ->
             val out = PointerByReference()
-            val result = MoneroNative.txSetsResult(lib.monero_wallet_sweep_output(h, MoneroJson.serialize(config), out), out)
+            val result = MoneroNative.txSetsResult(
+                lib.monero_wallet_sweep_output(h, MoneroJson.serialize(config), out), out
+            )
             result.getTxs().singleOrNull() ?: throw MoneroError("monero-c did not create one transaction")
         }
     }
@@ -278,7 +290,9 @@ class MoneroWalletLight private constructor(private val handle: Pointer) : AutoC
         MoneroUtils.validateTxConfig(config)
         return run { lib, h ->
             val out = PointerByReference()
-            val result = MoneroNative.txSetsResult(lib.monero_wallet_create_txs(h, MoneroJson.serialize(config), out), out)
+            val result = MoneroNative.txSetsResult(
+                lib.monero_wallet_create_txs(h, MoneroJson.serialize(config), out), out
+            )
             result.getTxs()
         }
     }
@@ -422,7 +436,9 @@ class MoneroWalletLight private constructor(private val handle: Pointer) : AutoC
      */
     fun importKeyImages(keyImages: List<MoneroKeyImage>, offset: Long): MoneroKeyImageImportResult {
         checkNotClosed()
-        return json { lib, h, out -> lib.monero_wallet_import_key_images(h, MoneroJson.serialize(keyImages), offset, out) }
+        return json { lib, h, out ->
+            lib.monero_wallet_import_key_images(h, MoneroJson.serialize(keyImages), offset, out)
+        }
     }
 
     /**
@@ -491,7 +507,9 @@ class MoneroWalletLight private constructor(private val handle: Pointer) : AutoC
             val networkType = IntByReference()
             MoneroNative.ok(lib.monero_wallet_get_network_type(h, networkType))
             val values = MoneroNetworkType.values()
-            if (networkType.value < 0 || networkType.value >= values.size) throw MoneroError("The wallet answered a network type that the library does not know: ${networkType.value}")
+            if (networkType.value < 0 || networkType.value >= values.size) throw MoneroError(
+                "The wallet answered a network type that the library does not know: ${networkType.value}"
+            )
             values[networkType.value]
         }
     }
@@ -608,6 +626,9 @@ class MoneroWalletLight private constructor(private val handle: Pointer) : AutoC
 
     companion object {
 
+        // the length of a transaction hash that an error of a relay names
+        private const val HASH_LENGTH = 64
+
         /**
          * The language that a wallet writes its seed in when none is given.
          */
@@ -626,7 +647,9 @@ class MoneroWalletLight private constructor(private val handle: Pointer) : AutoC
          */
         fun createWallet(config: MoneroWalletConfig, connection: MoneroRpcConnection): MoneroWalletLight {
             requireNetworkType(config)
-            return wallet(config, connection) { lib, json, conn, out -> lib.monero_wallet_light_create(json, conn, out) }
+            return wallet(config, connection) { lib, json, conn, out ->
+                lib.monero_wallet_light_create(json, conn, out)
+            }
         }
 
         /**
@@ -686,9 +709,14 @@ class MoneroWalletLight private constructor(private val handle: Pointer) : AutoC
         fun relayedHashes(error: MoneroError): List<String> {
             val message = error.message ?: return emptyList()
             val segment = message.substringAfter("already relayed: ", "").substringBefore("; ")
-            val hashes = segment.split(", ").filter { hash -> hash.length == 64 && hash.all { it in '0'..'9' || it in 'a'..'f' } }
+            val hashes = segment.split(", ").filter { hash ->
+                hash.length == HASH_LENGTH && hash.all { it in '0'..'9' || it in 'a'..'f' }
+            }
             if (hashes.isEmpty() && message.contains("already relayed")) {
-                throw MoneroError("The error says that transactions were already relayed, and their hashes cannot be read from it: $message")
+                throw MoneroError(
+                    "The error says that transactions were already relayed, and their hashes cannot be read " +
+                        "from it: $message"
+                )
             }
             return hashes
         }
@@ -698,7 +726,11 @@ class MoneroWalletLight private constructor(private val handle: Pointer) : AutoC
         }
 
         // the connection handle is only read by the call, which the C ABI documents, so it is freed right after it
-        private fun wallet(config: MoneroWalletConfig, connection: MoneroRpcConnection, call: (MoneroC, String, Pointer, PointerByReference) -> Int): MoneroWalletLight {
+        private fun wallet(
+            config: MoneroWalletConfig,
+            connection: MoneroRpcConnection,
+            call: (MoneroC, String, Pointer, PointerByReference) -> Int
+        ): MoneroWalletLight {
             val lib = MoneroNative.lib
             val json = MoneroJson.serialize(config)
             val conn = PointerByReference()

@@ -33,13 +33,17 @@ object LwsSupport {
         (1..tries).any {
             try {
                 val version = post("/get_version", "{}")
-                assertTrue(version.contains("\"server_type\":\"monero-lws\""), "the server at $lwsUri is not a monero-lws: $version")
+                assertTrue(
+                    version.contains("\"server_type\":\"monero-lws\""),
+                    "the server at $lwsUri is not a monero-lws: $version"
+                )
                 true
-            } catch (e: IOException) {
+            } catch (_: IOException) {
                 Thread.sleep(1000)
                 false
-            } catch (e: MoneroError) {
-                // the rest server answers before monero-lws is ready, so a request it refuses is the server not being up yet
+            } catch (_: MoneroError) {
+                // the rest server answers before monero-lws is ready, so a request it refuses is
+                // the server not being up yet
                 Thread.sleep(1000)
                 false
             }
@@ -61,7 +65,9 @@ object LwsSupport {
             .POST(HttpRequest.BodyPublishers.ofString(body))
             .build()
         val response = http.send(request, HttpResponse.BodyHandlers.ofString())
-        if (response.statusCode() != 200) throw MoneroError("POST $path answered ${response.statusCode()}: ${response.body()}")
+        if (response.statusCode() != 200) throw MoneroError(
+            "POST $path answered ${response.statusCode()}: ${response.body()}"
+        )
         return response.body()
     }
 
@@ -105,7 +111,9 @@ object LwsSupport {
             // as one. the scanner can scan past the target while this waits for it, so a scan that went past the
             // target counts as one that reached it
             if (scanned != null && scanned >= target && scanned < chain) return
-            if (System.nanoTime() >= deadline) throw MoneroError("the scan never reached ${height ?: "the height of the chain"}: it is at $scanned ($info)")
+            if (System.nanoTime() >= deadline) throw MoneroError(
+                "the scan never reached ${height ?: "the height of the chain"}: it is at $scanned ($info)"
+            )
             Thread.sleep(500)
         }
     }
