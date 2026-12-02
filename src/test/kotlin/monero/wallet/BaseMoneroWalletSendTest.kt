@@ -293,7 +293,7 @@ abstract class BaseMoneroWalletSendTest {
                 val unsignedHex = assertNotNull(unsigned.txSet?.unsignedTxHex)
 
                 // the offline wallet signs it, and describes it
-                val signed = offline.signTxs(unsignedHex)
+                val signed = offline.signTxs(unsignedHex, null)
                 assertTrue(signed.signedTxHex!!.isNotEmpty())
                 assertEquals(1, signed.txs!!.size)
                 assertTrue(signed.txs!![0].hash!!.matches(Regex("[0-9a-f]{64}")))
@@ -321,7 +321,7 @@ abstract class BaseMoneroWalletSendTest {
     @Test
     fun testSignDescribeAndSubmitWhatIsNotTransactions() {
         fundedWallet().use { wallet ->
-            assertFailsWith<MoneroError> { wallet.signTxs("not the hex of transactions") }
+            assertFailsWith<MoneroError> { wallet.signTxs("not the hex of transactions", null) }
             assertFailsWith<MoneroError> { wallet.describeUnsignedTxSet("not the hex of transactions") }
             assertFailsWith<MoneroError> { wallet.describeMultisigTxSet("not the hex of transactions") }
             assertFailsWith<MoneroError> { wallet.submitTxs("not the hex of transactions") }

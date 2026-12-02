@@ -660,7 +660,7 @@ class MoneroWalletInterfaceTest {
     @NotSupported
     @Test
     fun testSignTxs() {
-        wallet.signTxs("")
+        wallet.signTxs("", null)
     }
 
     @NotSupported

@@ -348,12 +348,13 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      *
      * @param unsignedTxHex is the hex of the unsigned set, which a transaction of [createTxs] carries
      * @param expectedCommitment is the unsignedCommitment that describing the set answered, and the sign
-     * fails if the set does not match it, or null to skip the check
+     * fails if the set does not match it. A null skips the check, which signs whatever set the hex
+     * carries: a hex that was swapped or rewritten after its describe is signed unseen
      * @return the transactions of the signed set
      * @throws MoneroError if the wallet is closed, the wallet has no spend key, or the hex is not the hex of an
      * unsigned set
      */
-    fun signTxs(unsignedTxHex: String, expectedCommitment: String? = null): List<MoneroTxWallet> {
+    fun signTxs(unsignedTxHex: String, expectedCommitment: String?): List<MoneroTxWallet> {
         checkNotClosed()
         return run { lib, h ->
             val out = PointerByReference()
