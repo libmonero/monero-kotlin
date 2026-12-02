@@ -142,6 +142,7 @@ jobs:
         run: >
           java ${{ matrix.agent }} -cp "unit-tests/lib/*" org.junit.platform.console.ConsoleLauncher execute
           --disable-banner --details=summary
+          --fail-if-no-tests
           --exclude-tag integration
           --class-path unit-tests/classes/main
           --class-path unit-tests/classes/test
