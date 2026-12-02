@@ -29,7 +29,8 @@ WORK=build
 mkdir -p "$WORK"
 download() {
   if [ ! -f "$WORK/$2" ]; then
-    curl -fsSL -o "$WORK/$2" "$1"
+    # the retry rides out a rate limit of the repository that serves the file
+    curl -fsSL --retry 5 --retry-delay 5 -o "$WORK/$2" "$1"
   fi
 }
 MVN=https://repo1.maven.org/maven2
