@@ -41,7 +41,10 @@ internal object MoneroNative {
      */
     const val ABI_MAJOR = 0
     const val ABI_MINOR = 5
-    internal val SUPPORTED_ABI_MINORS = setOf(3, 4, ABI_MINOR)
+
+    // the sign of a described set takes a fourth argument that the older minors read as their output
+    // pointer, so a library of those minors is refused instead of loaded
+    internal val SUPPORTED_ABI_MINORS = setOf(ABI_MINOR)
 
     // MONERO_ERROR_RPC of monero_error_code
     private const val ERROR_RPC = 4
