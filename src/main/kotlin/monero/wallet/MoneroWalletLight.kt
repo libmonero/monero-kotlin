@@ -122,9 +122,9 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * Synchronize the wallet with its light wallet server. The caller waits while the call runs on the
      * thread of the wallet's calls.
      *
-     * @param startHeight is the height to sync from. The server reads the height that the account
-     * restores from, which a lower height does not change: the import of an account from an earlier
-     * height is a change of the restore height of the account, not a start of the sync
+     * @param startHeight is the height to sync from, which the server of a light wallet reads as advice only:
+     * the scan of an account starts at the height that the account restores from, since the server holds the
+     * height that the account was imported at, and a start height below it changes nothing of the scan
      * @return the result of the sync
      * @throws MoneroError if the wallet is closed, it is not connected to the server, or the start height is
      * negative
