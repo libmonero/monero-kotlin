@@ -40,8 +40,8 @@ internal object MoneroNative {
      * The latest minor version of the C ABI that this code was written for.
      */
     const val ABI_MAJOR = 0
-    const val ABI_MINOR = 4
-    internal val SUPPORTED_ABI_MINORS = setOf(3, ABI_MINOR)
+    const val ABI_MINOR = 5
+    internal val SUPPORTED_ABI_MINORS = setOf(3, 4, ABI_MINOR)
 
     // MONERO_ERROR_RPC of monero_error_code
     private const val ERROR_RPC = 4
@@ -103,7 +103,7 @@ internal object MoneroNative {
             throw MoneroError("The native library monero_c is too old: it has no version of its ABI", e)
         }
         if (major.value != ABI_MAJOR || minor.value !in SUPPORTED_ABI_MINORS) {
-            throw MoneroError("The version of the ABI of monero-c is ${major.value}.${minor.value}.${patch.value}, and 0.3.x or 0.4.x is needed")
+            throw MoneroError("The version of the ABI of monero-c is ${major.value}.${minor.value}.${patch.value}, and 0.3.x, 0.4.x or 0.5.x is needed")
         }
     }
 
