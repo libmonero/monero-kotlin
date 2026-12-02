@@ -20,7 +20,6 @@ import monero.daemon.model.MoneroKeyImage
 import monero.wallet.model.MoneroKeyImageExportResult
 import monero.wallet.model.MoneroKeyImageImportResult
 import monero.wallet.model.MoneroSyncResult
-import monero.wallet.model.MoneroTxSet
 import monero.wallet.model.MoneroUnsignedTxSet
 import monero.wallet.model.MoneroTxConfig
 import monero.wallet.model.MoneroTxQuery
