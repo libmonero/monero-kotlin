@@ -80,18 +80,23 @@ internal object MoneroNative {
         try {
             return Native.load(path, MoneroC::class.java, mapOf(Library.OPTION_STRING_ENCODING to ENCODING, Library.OPTION_TYPE_MAPPER to BooleanTypeMapper()))
         } catch (e: UnsatisfiedLinkError) {
-            throw MoneroError("The native library monero_c is not found, or it can not be loaded. Set the system property $LIBRARY_PROPERTY or the environment variable $LIBRARY_ENVIRONMENT to its path, put it in the library path, or put the monero-native-jvm jar of monero-c in the classpath: ${e.message}", e)
+            val error = MoneroError("The native library monero_c is not found, or it can not be loaded. Set the system property $LIBRARY_PROPERTY or the environment variable $LIBRARY_ENVIRONMENT to its path, put it in the library path, or put the monero-native-jvm jar of monero-c in the classpath: ${e.message}", e)
+            bundleFailure?.let { error.addSuppressed(it) }
+            throw error
         }
     }
 
     // the library of the monero-native-jvm jar, if it is in the classpath, copied with the libusb that it needs
+    private var bundleFailure: IOException? = null
     private fun bundled(): String? {
         return try {
             val loaders = listOfNotNull(MoneroNative::class.java.classLoader, Thread.currentThread().contextClassLoader)
             loaders.firstNotNullOfOrNull { NativeBundle.extract(it) }?.path
-        } catch (_: IOException) {
+        } catch (e: IOException) {
 
-            // the library is looked for where JNA looks
+            // the library is looked for where JNA looks, and the failure of the bundle rides the error of the
+            // load that fails after it
+            bundleFailure = e
             null
         }
     }
