@@ -717,8 +717,9 @@ private constructor(private val handle: Pointer) : AutoCloseable {
          *
          * @param config is the configuration of the wallet to look for
          * @param connection is the connection to the light wallet server
-         * @return true if the server has the wallet, false otherwise
-         * @throws MoneroError if the configuration is invalid, or the server does not answer
+         * @return true if the server has the wallet, false if it does not have it or it does not answer,
+         * which the c abi of monero-c documents
+         * @throws MoneroError if the configuration is invalid
          */
         fun walletExists(config: MoneroWalletConfig, connection: MoneroRpcConnection): Boolean {
             requireNetworkType(config)
