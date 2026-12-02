@@ -96,25 +96,38 @@ object LwsSupport {
      */
     fun waitScanned(address: String, viewKey: String, height: Long? = null, timeout: Duration = Duration.ofMinutes(1)) {
         val deadline = System.nanoTime() + timeout.toNanos()
-        while (true) {
-            // the daemon names the height of the chain as a count of its blocks, while the scan of an account names
-            // the index of the block it stopped at: the top of the chain is one below the daemon's count, which is
-            // the target when the call does not name one
-            val chain = RegtestSupport.daemonConnection().use {
-                MoneroJson.mapper.readTree(it.sendPathRequest("get_height", timeoutMs = 2000)).path("height").asLong(-1)
+
+        // one connection for the whole wait, which asks the daemon for the height of the chain at every poll
+        RegtestSupport.daemonConnection().use { daemon ->
+            var sleep = 500L
+            while (true) {
+                // the daemon names the height of the chain as a count of its blocks, while the scan of an account names
+                // the index of the block it stopped at: the top of the chain is one below the daemon's count, which is
+                // the target when the call does not name one
+                val chain = MoneroJson.mapper.readTree(daemon.sendPathRequest("get_height", timeoutMs = 2000)).path("height").asLong(-1)
+
+                // a scan is never at or above the chain, so a height to wait for that is one of those never ends
+                if (height != null && height >= chain) throw MoneroError(
+                    "the height $height to wait for is not below the top of the chain ${chain - 1}"
+                )
+                val target = height ?: chain - 1
+                val info = post("/get_address_info", MoneroJson.serialize(mapOf("address" to address, "view_key" to viewKey)))
+                val scanned = MoneroJson.mapper.readTree(info).path("scanned_block_height").asLong(-1)
+
+                // a server answers an account that its scanner has not taken up yet with the height of the last checkpoint
+                // of its database, which no chain of these tests is near, so a scan at or above the chain does not count
+                // as one. the scanner can scan past the target while this waits for it, so a scan that went past the
+                // target counts as one that reached it
+                if (scanned >= target && scanned < chain) return
+
+                // the wait backs off to two seconds, which a scanner that serves the accounts of the other tests
+                // does not notice
+                if (System.nanoTime() >= deadline) throw MoneroError(
+                    "the scan never reached ${height ?: "the height of the chain"}: it is at $scanned ($info)"
+                )
+                Thread.sleep(sleep)
+                sleep = minOf(sleep * 2, 2000L)
             }
-            val target = height ?: chain - 1
-            val info = post("/get_address_info", """{"address":"$address","view_key":"$viewKey"}""")
-            val scanned = Regex("\"scanned_block_height\": ?([0-9]+)").find(info)?.groupValues?.get(1)?.toLong()
-            // a server answers an account that its scanner has not taken up yet with the height of the last checkpoint
-            // of its database, which no chain of these tests is near, so a scan at or above the chain does not count
-            // as one. the scanner can scan past the target while this waits for it, so a scan that went past the
-            // target counts as one that reached it
-            if (scanned != null && scanned >= target && scanned < chain) return
-            if (System.nanoTime() >= deadline) throw MoneroError(
-                "the scan never reached ${height ?: "the height of the chain"}: it is at $scanned ($info)"
-            )
-            Thread.sleep(500)
         }
     }
 }
