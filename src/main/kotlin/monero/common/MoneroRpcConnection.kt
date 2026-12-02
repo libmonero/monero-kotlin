@@ -26,17 +26,33 @@ import monero.internal.MoneroNative
  * It can be used by several threads. [close] waits for the calls that are running.
  */
 open class MoneroRpcConnection : AutoCloseable {
+
+    // the configuration is read as one snapshot under the lock that its setters take, so a call that
+    // makes a handle of it cannot see the fields of a change that is half made. A caller that changes
+    // several fields one after the other has them read one after the other: [setCredentials] changes
+    // the two that it owns as one change, and a caller that changes the rest together makes a new
+    // connection of them
+    @field:JsonIgnore
+    private val configurationLock = Any()
     var uri: String? = null
+        set(value) { synchronized(configurationLock) { field = value } }
     var username: String? = null
+        set(value) { synchronized(configurationLock) { field = value } }
     var password: String? = null
+        set(value) { synchronized(configurationLock) { field = value } }
     var proxyUri: String? = null
+        set(value) { synchronized(configurationLock) { field = value } }
     var zmqUri: String? = null
+        set(value) { synchronized(configurationLock) { field = value } }
     // priority of the connection compared to the others, where 1 is the highest, then 2, and so on, and 0 is the lowest
     var priority: Int? = null
+        set(value) { synchronized(configurationLock) { field = value } }
     var timeoutMs: Long? = null
+        set(value) { synchronized(configurationLock) { field = value } }
     // what the last call of checkConnection found out
     var responseTime: Long? = null
     var sslVerify: Boolean? = null
+        set(value) { synchronized(configurationLock) { field = value } }
     var isOnline: Boolean? = null
     var isAuthenticated: Boolean? = null
 
@@ -316,7 +332,11 @@ open class MoneroRpcConnection : AutoCloseable {
         responseTime = state.responseTime
     }
 
-    private fun configuration() = Configuration(uri, username, password, proxyUri, zmqUri, priority, timeoutMs, sslVerify)
+    private fun configuration(): Configuration {
+        synchronized(configurationLock) {
+            return Configuration(uri, username, password, proxyUri, zmqUri, priority, timeoutMs, sslVerify)
+        }
+    }
 
     // a number from 0 to 4294967295 is written to the 32 bits that the C function reads
     private fun timeout(timeoutMs: Long?): IntByReference? {
