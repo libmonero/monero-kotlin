@@ -106,7 +106,7 @@ internal object MoneroNative {
             throw MoneroError("The native library monero_c is too old: it has no version of its ABI", e)
         }
         if (major.value != ABI_MAJOR || minor.value !in SUPPORTED_ABI_MINORS) {
-            throw MoneroError("The version of the ABI of monero-c is ${major.value}.${minor.value}.${patch.value}, and 0.3.x, 0.4.x or 0.5.x is needed")
+            throw MoneroError("The version of the ABI of monero-c is ${major.value}.${minor.value}.${patch.value}, and 0.5.x is needed")
         }
     }
 
