@@ -51,6 +51,7 @@ jobs:
             # the artifacts of a run that was cancelled or that has no coverage are not there to download
             if [ "$conclusion" = cancelled ]; then id=""; fi
             echo "${workflow%-tests}-run-id=$id" >> "$GITHUB_OUTPUT"
+            echo "${workflow%-tests}-conclusion=$conclusion" >> "$GITHUB_OUTPUT"
           done
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
           if [ "$ready" = false ]; then echo "::notice::The other tests have not ended: their end sends the coverage"; fi
@@ -97,20 +98,36 @@ jobs:
         shell: bash
         env:
           CODACY_PROJECT_TOKEN: ${{ secrets.CODACY_PROJECT_TOKEN }}
+          UNIT_CONCLUSION: ${{ steps.runs.outputs.unit-conclusion }}
+          INTEGRATION_CONCLUSION: ${{ steps.runs.outputs.integration-conclusion }}
         run: |
           if [ -z "$CODACY_PROJECT_TOKEN" ]; then
             echo "::notice::No CODACY_PROJECT_TOKEN secret, the coverage is not reported"
             exit 0
           fi
+          # a run that failed wrote the coverage of the tests that ran before its failure, which is not the
+          # coverage of the commit: the report of a run that passed is the one that counts, and the report of
+          # the light tests trusts the run of the integration tests, which is the run that carries it
           reports=()
           for kind in unit integration light; do
-            if [ -f "coverage-reports/$kind/jacocoTestReport.xml" ]; then
-              reports+=(-r "coverage-reports/$kind/jacocoTestReport.xml")
-            else
+            if [ ! -f "coverage-reports/$kind/jacocoTestReport.xml" ]; then
               echo "::warning::No coverage report of the $kind tests"
+              continue
+            fi
+            if [ "$kind" = unit ]; then conclusion="$UNIT_CONCLUSION"; else conclusion="$INTEGRATION_CONCLUSION"; fi
+            if [ "$conclusion" = success ]; then
+              reports+=(-r "coverage-reports/$kind/jacocoTestReport.xml")
             fi
           done
-          if [ ${#reports[@]} -eq 0 ]; then echo "::warning::No coverage report to send"; exit 0; fi
+          if [ ${#reports[@]} -eq 0 ]; then
+            # no run of this commit passed: the reports that are there say more than no report at all, and
+            # the warning names what they are
+            for kind in unit integration light; do
+              if [ -f "coverage-reports/$kind/jacocoTestReport.xml" ]; then reports+=(-r "coverage-reports/$kind/jacocoTestReport.xml"); fi
+            done
+            if [ ${#reports[@]} -eq 0 ]; then echo "::warning::No coverage report to send"; exit 0; fi
+            echo "::warning::No test run of this commit passed: the coverage sends the partial reports that there are"
+          fi
           curl -fsSL -o codacy-coverage-reporter "https://artifacts.codacy.com/bin/codacy-coverage-reporter/$CODACY_REPORTER_VERSION/codacy-coverage-reporter-linux"
           echo "$CODACY_REPORTER_SHA512  codacy-coverage-reporter" | sha512sum -c -
           chmod +x codacy-coverage-reporter
