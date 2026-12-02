@@ -313,7 +313,9 @@ open class MoneroRpcConnection : AutoCloseable {
             responseTime = null
         }
         val out = PointerByReference()
-        MoneroNative.ok(lib.monero_rpc_connection_create(MoneroJson.serialize(this), out))
+        // the json of the connection reads the same fields as the snapshot, which it takes under the same lock
+        val serialized = synchronized(configurationLock) { MoneroJson.serialize(this) }
+        MoneroNative.ok(lib.monero_rpc_connection_create(serialized, out))
         handle = out.value
         handleConfiguration = configuration
         return out.value
