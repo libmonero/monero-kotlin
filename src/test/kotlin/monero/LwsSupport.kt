@@ -95,6 +95,8 @@ object LwsSupport {
      * @throws MoneroError if the scan does not reach the height in the timeout
      */
     fun waitScanned(address: String, viewKey: String, height: Long? = null, timeout: Duration = Duration.ofMinutes(1)) {
+        // a height below zero matches the answer of a missing field, which would read as one that was reached
+        require(height == null || height >= 0) { "the height to wait for cannot be negative: $height" }
         val deadline = System.nanoTime() + timeout.toNanos()
 
         // one connection for the whole wait, which asks the daemon for the height of the chain at every poll
