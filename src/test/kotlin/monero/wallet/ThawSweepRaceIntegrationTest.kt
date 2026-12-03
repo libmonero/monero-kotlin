@@ -29,6 +29,9 @@ class ThawSweepRaceIntegrationTest {
     // the sync replaces the outputs, which lost the frozen setting of the one that the thaw expected, and
     // the sweep of it answered that it was unspendable while it was not. the frozen setting now lives by
     // the identity of the output too, which the sync cannot lose, and this loop holds that true
+    // the loop counts the failures of the sweeps it races, which arrive as whatever the race
+    // produces, so the catches take every exception and log what they saw
+    @Suppress("TooGenericExceptionCaught")
     @Test fun thawThenSweepLoop() {
         val connection: MoneroRpcConnection = MoneroRpcConnection(LwsSupport.lwsUri)
         val config = MoneroWalletConfig()

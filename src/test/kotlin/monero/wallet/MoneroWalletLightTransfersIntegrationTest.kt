@@ -83,6 +83,7 @@ class MoneroWalletLightTransfersIntegrationTest {
 
     // a wallet of a random seed, whose coinbases matured: the funding retries, because a
     // reorganization of the shared chain can drop the blocks that a round of it mined
+    @Suppress("TooGenericExceptionCaught") // the wallet closes on any failure of its funding, so the catch has to take every throwable
     private fun fundedWallet(coinbases: Int): MoneroWalletLight {
         val config = MoneroWalletConfig()
         config.networkType = MoneroNetworkType.MAINNET
