@@ -277,6 +277,19 @@ class MoneroWalletLightSendIntegrationTest {
             val refused = assertFailsWith<MoneroError> { funder.signTxs(MoneroUnsignedTxSet(unsignedHex, "00")) }
             assertEquals(true, refused.message!!.contains("the set does not match the one that was described"), "the signer of a rewritten set refuses it")
 
+            // a set that pays another destination carries the commitment of its own hex, which does not open the
+            // set that this one describes: the signer of a rewritten hex under the original commitment refuses it
+            val otherConfig = MoneroTxConfig()
+            otherConfig.accountIndex = 0
+            otherConfig.addDestination(dest, splitAmount)
+            val otherHex = assertNotNull(viewOnly.createTxs(otherConfig).single().txSet?.unsignedTxHex, "the set that pays another destination is built too")
+            val refusedRewrite = assertFailsWith<MoneroError> { funder.signTxs(MoneroUnsignedTxSet(otherHex, described.unsignedCommitment)) }
+            assertEquals(true, refusedRewrite.message!!.contains("the set does not match the one that was described"), "the signer of a rewritten hex under the commitment of another set refuses it")
+
+            // an empty commitment is not one that skips the check, which the abi refuses as an argument
+            val refusedEmpty = assertFailsWith<MoneroError> { funder.signTxs(MoneroUnsignedTxSet(unsignedHex, "")) }
+            assertEquals(true, refusedEmpty.message!!.contains("must not be empty"), "an empty commitment is refused as an argument")
+
             val signedTxs = funder.signTxs(described)
             assertEquals(2, signedTxs.size)
             val signedHashes = signedTxs.map { tx -> checkNotNull(tx.hash) }

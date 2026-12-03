@@ -5,4 +5,4 @@ package monero.wallet.model
  * the set cannot skip the check of the set that the commitment names.
  * [monero.wallet.MoneroWalletLight.describeUnsignedTxSet] answers it.
  */
-class MoneroUnsignedTxSet(val unsignedTxHex: String, val unsignedCommitment: String)
+class MoneroUnsignedTxSet internal constructor(val unsignedTxHex: String, val unsignedCommitment: String)
