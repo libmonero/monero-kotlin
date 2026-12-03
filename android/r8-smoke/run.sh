@@ -45,6 +45,22 @@ download $MVN/com/fasterxml/jackson/core/jackson-annotations/2.17.2/jackson-anno
 download $MVN/com/fasterxml/jackson/core/jackson-databind/2.17.2/jackson-databind-2.17.2.jar jackson-databind.jar
 download https://dl.google.com/android/maven2/com/android/tools/r8/8.7.18/r8-8.7.18.jar r8.jar
 
+# every download answers one hash, so that the same tree builds the same minified jar
+cd "$WORK"
+sha256sum -c - <<'SUMS'
+c54a00718c8c0e3ee858bf42771c7f401c5e3c1738861e18e9536371042fa1b3  kotlin-compiler.jar
+1bcc74e8ce84e2c25eaafde10f1248349cce3062b6e36978cbeec610db1e930a  kotlin-stdlib.jar
+5ca175b38df331fd64155b35cd8cae1251fa9ee369709b36d42e0a288ccce3fd  kotlinx-coroutines.jar
+c5fd725bffab51846bf3c77db1383c60aaaebfe1b7fe2f00d23fe1b7df0a439d  trove4j.jar
+ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478  annotations.jar
+a564158d28ab5127fc6a958028ed54279fe0999662c46425b6a3b09a2a52094d  jna.jar
+721a189241dab0525d9e858e5cb604d3ecc0ede081e2de77d6f34fa5779a5b46  jackson-core.jar
+873a606e23507969f9bbbea939d5e19274a88775ea5a169ba7e2d795aa5156e1  jackson-annotations.jar
+c04993f33c0f845342653784f14f38373d005280e6359db5f808701cfae73c0c  jackson-databind.jar
+58366f77067207c39a17d469de7b05701d2877212a9c55201bcb0af43e59e903  r8.jar
+SUMS
+cd ..
+
 DEPS="$WORK/kotlin-stdlib.jar:$WORK/jna.jar:$WORK/jackson-core.jar:$WORK/jackson-annotations.jar:$WORK/jackson-databind.jar"
 
 # the harness, compiled against the library the way an app is
