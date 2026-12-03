@@ -30,18 +30,32 @@ runs:
         ARTIFACTS: ${{ inputs.artifacts }}
       run: |
         RUN_ID=""
+        api_failures=0
         for _ in $(seq 1 30); do
-          RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?head_sha=$SHA&event=$EVENT&per_page=1" --jq '.workflow_runs[0].id // empty' || true)
+          if RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?head_sha=$SHA&event=$EVENT&per_page=1" --jq '.workflow_runs[0].id // empty' 2>/dev/null); then
+            api_failures=0
+          else
+            api_failures=$((api_failures + 1))
+            if [ "$api_failures" -ge 5 ]; then echo "the query for a run of $WORKFLOW for $SHA failed $api_failures times in a row"; exit 1; fi
+            RUN_ID=""
+          fi
           if [ -n "$RUN_ID" ]; then break; fi
           sleep 20
         done
         if [ -z "$RUN_ID" ]; then echo "no run of $WORKFLOW for $SHA"; exit 1; fi
 
         # the wait names a run that never ends, which the timeout of the job would otherwise eat an hour
-        # over without a word
+        # over without a word, and names a query that keeps failing, which it would else read as one
         STATUS=""
+        api_failures=0
         for _ in $(seq 1 90); do
-          STATUS=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .status || true)
+          if STATUS=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .status 2>/dev/null); then
+            api_failures=0
+          else
+            api_failures=$((api_failures + 1))
+            if [ "$api_failures" -ge 5 ]; then echo "the query of the run $RUN_ID of $WORKFLOW failed $api_failures times in a row"; exit 1; fi
+            STATUS=""
+          fi
           [ "$STATUS" = "completed" ] && break
           sleep 30
         done
