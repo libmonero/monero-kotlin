@@ -70,11 +70,11 @@ class MoneroWalletLightOutputsIntegrationTest {
     // server scanned the chain, whose logins the syncs drive, the way the funded wallet of the sweep
     // test does. The fork of another test can orphan the coinbases that the mining paid the wallet,
     // which the funding mines again until the wallet holds unlocked money of its own
-    @Suppress("TooGenericExceptionCaught") // the wallet closes on any failure of its funding, so the catch has to take every throwable
     private fun fundedWallet(): MoneroWalletLight {
         val config = MoneroWalletConfig()
         config.networkType = MoneroNetworkType.MAINNET
         val wallet = MoneroWalletLight.createWallet(config, connection)
+        var handedOver = false
         try {
             var rounds = 0
             while ((wallet.getBalance().signum() == 0 || wallet.getUnlockedBalance().signum() == 0) && rounds++ < 5) {
@@ -85,10 +85,10 @@ class MoneroWalletLightOutputsIntegrationTest {
             }
             assertTrue(wallet.getBalance().signum() > 0, "the wallet received the coinbases that the mining paid it")
             assertTrue(wallet.getUnlockedBalance().signum() > 0, "the coinbases of the wallet unlocked")
+            handedOver = true
             return wallet
-        } catch (e: Throwable) {
-            wallet.close()
-            throw e
+        } finally {
+            if (!handedOver) wallet.close()
         }
     }
 

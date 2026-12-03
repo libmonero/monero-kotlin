@@ -1,5 +1,6 @@
 package monero.wallet
 
+import monero.common.MoneroError
 import monero.common.MoneroRpcConnection
 import monero.LwsSupport
 import monero.RegtestSupport
@@ -29,9 +30,6 @@ class ThawSweepRaceIntegrationTest {
     // the sync replaces the outputs, which lost the frozen setting of the one that the thaw expected, and
     // the sweep of it answered that it was unspendable while it was not. the frozen setting now lives by
     // the identity of the output too, which the sync cannot lose, and this loop holds that true
-    // the loop counts the failures of the sweeps it races, which arrive as whatever the race
-    // produces, so the catches take every exception and log what they saw
-    @Suppress("TooGenericExceptionCaught")
     @Test fun thawThenSweepLoop() {
         val connection: MoneroRpcConnection = MoneroRpcConnection(LwsSupport.lwsUri)
         val config = MoneroWalletConfig()
@@ -65,13 +63,13 @@ class ThawSweepRaceIntegrationTest {
                 if (sender.isOutputFrozen(keyImage)) sender.thawOutput(keyImage)
                 sender.freezeOutput(keyImage)
                 try {
-                    try { sender.sweepUnlocked(MoneroTxConfig().apply { address = dest; relay = false }) } catch (e: Exception) { println("SWEEP-UNLOCKED iteration $i: " + e.message) }
+                    try { sender.sweepUnlocked(MoneroTxConfig().apply { address = dest; relay = false }) } catch (e: MoneroError) { println("SWEEP-UNLOCKED iteration $i: " + e.message) }
                 } finally {
                     sender.thawOutput(keyImage)
                 }
                 try {
                     sender.sweepOutput(MoneroTxConfig().apply { this.keyImage = keyImage; address = dest; relay = false })
-                } catch (e: Exception) {
+                } catch (e: MoneroError) {
                     failures += 1
                     println("RACE-FAIL iteration $i: " + e.message)
                     val out = sender.getTxs(MoneroTxQuery().apply { includeOutputs = true }).asSequence().flatMap { tx -> tx.outputs.orEmpty().asSequence() }.filterIsInstance<monero.wallet.model.MoneroOutputWallet>().firstOrNull { it.keyImage?.hex == keyImage }

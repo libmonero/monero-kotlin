@@ -90,23 +90,25 @@ class MoneroWalletLightSendIntegrationTest {
 
     // a wallet of a random seed, whose coinbases matured: the funding retries, because a
     // reorganization of the shared chain can drop the blocks that a round of it mined
-    @Suppress("TooGenericExceptionCaught") // the wallet closes on any failure of its funding, so the catch has to take every throwable
     private fun fundedWallet(coinbases: Int): MoneroWalletLight {
         val config = MoneroWalletConfig()
         config.networkType = MoneroNetworkType.MAINNET
         val wallet = MoneroWalletLight.createWallet(config, connection)
+        var handedOver = false
         try {
             for (round in 1..10) {
                 mine(coinbases, wallet.getPrimaryAddress())
                 mine(63, unwatchedAddress())
                 LwsSupport.waitScannedToChain(wallet.getPrimaryAddress(), wallet.getPrivateViewKey(), Duration.ofMinutes(8))
                 wallet.sync()
-                if (wallet.getUnlockedBalance() > BigInteger.ZERO) return wallet
+                if (wallet.getUnlockedBalance() > BigInteger.ZERO) {
+                    handedOver = true
+                    return wallet
+                }
             }
             throw AssertionError("the wallet never kept unlocked money: ${wallet.getBalance()}")
-        } catch (e: Throwable) {
-            wallet.close()
-            throw e
+        } finally {
+            if (!handedOver) wallet.close()
         }
     }
 
