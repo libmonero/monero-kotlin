@@ -13,7 +13,8 @@ on:
       - 'LICENSE'
       - 'donate.png'
   push:
-    branches: [main]
+    branches: [main, wallet-light]
+    tags: ['v*']
     paths-ignore:
       - '**.md'
       - 'docs/**'

@@ -11,7 +11,7 @@ on:
       - 'LICENSE'
       - 'donate.png'
   push:
-    branches: [main]
+    branches: [main, wallet-light]
     paths-ignore:
       - '**.md'
       - 'docs/**'
