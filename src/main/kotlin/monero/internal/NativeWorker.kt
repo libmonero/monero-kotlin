@@ -40,7 +40,6 @@ internal class NativeWorker(private val name: String, private val closedMessage:
     /**
      * Run a call on the thread of the worker, and wait for its result. An error of the call is thrown as it is.
      */
-    @Suppress("ThrowsCount") // every failure of a call is its own error, which the caller tells apart by the message
     fun <T> call(task: () -> T): T {
 
         // the worker runs one call at a time: a call that waits on a call of its own worker waits
@@ -53,10 +52,19 @@ internal class NativeWorker(private val name: String, private val closedMessage:
         } catch (e: RejectedExecutionException) {
             throw MoneroError(closedMessage, e)
         }
-        try {
+        return await(future)
+    }
+
+    /**
+     * Wait for the result of a call the worker took, and turn the failure of the wait into the
+     * error of it. The three failures of a wait are told apart by the message of the error they
+     * become, which the caller reads.
+     */
+    private fun <T> await(future: Future<T>): T {
+        val failure: Throwable = try {
             return future.get()
         } catch (e: ExecutionException) {
-            throw e.cause ?: e
+            e.cause ?: e
         } catch (e: CancellationException) {
             // a call whose task the close dropped from the queue. A worker that never started, which a close
             // that races the first calls of a fresh owner leaves behind, and a close that began while its
@@ -64,12 +72,13 @@ internal class NativeWorker(private val name: String, private val closedMessage:
             // only a worker whose thread had already terminated when its close began is a loss that the
             // caller can tell from the message of the close
             val lost = threadWasTerminatedWhenClosed
-            throw MoneroError(if (lost) "The worker $name lost its thread before the call ran" else closedMessage, e)
+            MoneroError(if (lost) "The worker $name lost its thread before the call ran" else closedMessage, e)
         } catch (e: InterruptedException) {
             future.cancel(false)
             Thread.currentThread().interrupt()
-            throw MoneroError("Interrupted while waiting for monero-c", e)
+            MoneroError("Interrupted while waiting for monero-c", e)
         }
+        throw failure
     }
 
     /**
@@ -83,16 +92,12 @@ internal class NativeWorker(private val name: String, private val closedMessage:
         val failure = arrayOfNulls<Throwable>(1)
         val ran = AtomicBoolean(false)
         executor.execute {
-            try {
-                task()
-            } catch (t: @Suppress("TooGenericExceptionCaught") Throwable) {
-                // the final task runs whatever it runs, and an error it throws is the caller's to read:
-                // no throwable may escape through the close of the worker, not even an error that no
-                // catalogue names
-                failure[0] = t
-            } finally {
-                ran.set(true)
-            }
+            // the final task runs whatever it runs, and an error it throws is the caller's to read:
+            // no throwable may escape through the close of the worker, not even an error that no
+            // catalogue names, so the outcome of the task is taken as a result instead of thrown
+            val outcome = runCatching(task)
+            failure[0] = outcome.exceptionOrNull()
+            ran.set(true)
         }
         close()
         if (!ran.get()) throw MoneroError(

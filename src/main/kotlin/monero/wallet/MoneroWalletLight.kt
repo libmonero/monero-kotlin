@@ -41,16 +41,7 @@ import monero.wallet.model.MoneroCheckTx
  * The calls of a wallet run one after the other on a thread of their own, since the C ABI allows one thread per
  * wallet handle.
  */
-@Suppress("TooManyFunctions") // the class is the api of a light wallet, whose surface the interface names
-class MoneroWalletLight
-private constructor(private val handle: Pointer) : AutoCloseable {
-
-
-
-    private val worker = NativeWorker("MoneroWalletLight", "Wallet is closed")
-    // volatile: the calls read it from any thread, and the close writes it under its lock
-    @Volatile
-    private var closed = false
+interface MoneroWalletLight : AutoCloseable {
 
     // ------------------------------- KEYS, SEED AND ADDRESSES ----------------------------------
 
@@ -60,9 +51,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @return the 25 words of the seed
      * @throws MoneroError if the wallet is closed, or it is view-only, which has no seed
      */
-    fun getSeed(): String {
-        return secret { lib, h, out -> lib.monero_wallet_get_seed(h, out) }
-    }
+    fun getSeed(): String
 
     /**
      * Get the language that the seed of the wallet is written in.
@@ -70,9 +59,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @return the name of the language
      * @throws MoneroError if the wallet is closed, or it is view-only, which has no seed
      */
-    fun getSeedLanguage(): String {
-        return string { lib, h, out -> lib.monero_wallet_get_seed_language(h, out) }
-    }
+    fun getSeedLanguage(): String
 
     /**
      * Get the languages that a seed can be written in. The call needs no wallet, since monero-c has the list of the
@@ -81,10 +68,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @return the names of the languages
      * @throws MoneroError if the native library fails
      */
-    fun getSeedLanguages(): List<String> {
-        val out = PointerByReference()
-        return MoneroNative.strings(MoneroNative.lib.monero_wallet_get_seed_languages(out), out)
-    }
+    fun getSeedLanguages(): List<String>
 
     /**
      * Get the private view key of the wallet.
@@ -92,9 +76,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @return the key in hexadecimal
      * @throws MoneroError if the wallet is closed
      */
-    fun getPrivateViewKey(): String {
-        return secret { lib, h, out -> lib.monero_wallet_get_private_view_key(h, out) }
-    }
+    fun getPrivateViewKey(): String
 
     /**
      * Get the private spend key of the wallet.
@@ -102,9 +84,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @return the key in hexadecimal
      * @throws MoneroError if the wallet is closed, or it is view-only, which has no spend key
      */
-    fun getPrivateSpendKey(): String {
-        return secret { lib, h, out -> lib.monero_wallet_get_private_spend_key(h, out) }
-    }
+    fun getPrivateSpendKey(): String
 
     /**
      * Get the primary address of the wallet, which is the address of account 0 and subaddress 0.
@@ -112,9 +92,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @return the primary address
      * @throws MoneroError if the wallet is closed
      */
-    fun getPrimaryAddress(): String {
-        return string { lib, h, out -> lib.monero_wallet_get_primary_address(h, out) }
-    }
+    fun getPrimaryAddress(): String
 
     // ------------------------------- SYNC AND THE CHAIN ----------------------------------
 
@@ -129,15 +107,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @throws MoneroError if the wallet is closed, it is not connected to the server, or the start height is
      * negative
      */
-    fun sync(startHeight: Long? = null): MoneroSyncResult {
-        checkNotClosed()
-        // the same refusal at the boundary as the one of a tx config: a negative height is not one a chain
-        // has, and handing it to the c abi asks the server for an import from a height that does not exist
-        if (startHeight != null && startHeight < 0) throw MoneroError(
-            "The start height $startHeight of the sync is negative"
-        )
-        return json { lib, h, out -> lib.monero_wallet_sync(h, startHeight?.let { LongByReference(it) }, null, out) }
-    }
+    fun sync(startHeight: Long? = null): MoneroSyncResult
 
     /**
      * Get the height that the wallet has scanned to, which is the next block to scan.
@@ -145,17 +115,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @return the height
      * @throws MoneroError if the wallet is closed
      */
-    fun getHeight(): Long {
-        checkNotClosed()
-        return run { lib, h ->
-            val height = LongByReference()
-            MoneroNative.ok(lib.monero_wallet_get_height(h, height))
-            // the height is a number of blocks, which fits a long for the life of any chain: a negative read is a
-            // broken answer and not a height to hand out
-            if (height.value < 0) throw MoneroError("The wallet answered a height that does not fit a long")
-            height.value
-        }
-    }
+    fun getHeight(): Long
 
     /**
      * Get the balance of the wallet, including the funds that are still locked.
@@ -163,14 +123,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @return the balance in atomic units
      * @throws MoneroError if the wallet is closed
      */
-    fun getBalance(): BigInteger {
-        checkNotClosed()
-        return run { lib, h ->
-            val balance = LongByReference()
-            MoneroNative.ok(lib.monero_wallet_get_balance(h, balance))
-            MoneroNative.unsigned(balance.value)
-        }
-    }
+    fun getBalance(): BigInteger
 
     /**
      * Get the unlocked balance of the wallet, which is the balance without the funds that are still locked.
@@ -178,14 +131,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @return the unlocked balance in atomic units
      * @throws MoneroError if the wallet is closed
      */
-    fun getUnlockedBalance(): BigInteger {
-        checkNotClosed()
-        return run { lib, h ->
-            val balance = LongByReference()
-            MoneroNative.ok(lib.monero_wallet_get_unlocked_balance(h, balance))
-            MoneroNative.unsigned(balance.value)
-        }
-    }
+    fun getUnlockedBalance(): BigInteger
 
     /**
      * Get the transactions of the wallet. A block of the answer holds its miner
@@ -196,17 +142,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @return the transactions of the wallet
      * @throws MoneroError if the wallet is closed
      */
-    fun getTxs(query: MoneroTxQuery? = null): List<MoneroTxWallet> {
-        checkNotClosed()
-        return run { lib, h ->
-            val out = PointerByReference()
-            val serialized = query?.let { MoneroJson.serialize(it) }
-            val result = MoneroNative.json(
-                lib.monero_wallet_get_txs(h, serialized, out), out, MoneroWalletBlocksResult::class.java
-            )
-            result.getTxs()
-        }
-    }
+    fun getTxs(query: MoneroTxQuery? = null): List<MoneroTxWallet>
 
     /**
      * Sweep the unlocked funds of the wallet, of one of its accounts or of some of its subaddresses, into an
@@ -223,22 +159,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * invalid, the wallet is view-only and the config says to relay, or the wallet has no unlocked and unfrozen
      * money to sweep
      */
-    fun sweepUnlocked(config: MoneroTxConfig): List<MoneroTxWallet> {
-        checkNotClosed()
-        // the same refusal as the one of a transfer that relays: a wallet that only reads cannot sign what it
-        // builds, so what it would submit is garbage that the server refuses
-        if (config.relay == true && isViewOnly()) throw MoneroError("Cannot relay from a view-only wallet")
-        // the same refusal as the one of a transfer, since a sweep carries the same config across the same
-        // abi
-        MoneroUtils.validateTxConfig(config)
-        return run { lib, h ->
-            val out = PointerByReference()
-            val result = MoneroNative.txSetsResult(
-                lib.monero_wallet_sweep_unlocked(h, MoneroJson.serialize(config), out), out
-            )
-            result.getTxs()
-        }
-    }
+    fun sweepUnlocked(config: MoneroTxConfig): List<MoneroTxWallet>
 
     /**
      * Sweep one output of the wallet, the one with the key image that the config names, into the one address
@@ -253,22 +174,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * invalid, the wallet is view-only and the config says to relay, or the output is spent, frozen or still
      * locked
      */
-    fun sweepOutput(config: MoneroTxConfig): MoneroTxWallet {
-        checkNotClosed()
-        // the same refusal as the one of a transfer that relays: a wallet that only reads cannot sign what it
-        // builds, so what it would submit is garbage that the server refuses
-        if (config.relay == true && isViewOnly()) throw MoneroError("Cannot relay from a view-only wallet")
-        // the same refusal as the one of a transfer, since a sweep carries the same config across the same
-        // abi
-        MoneroUtils.validateTxConfig(config)
-        return run { lib, h ->
-            val out = PointerByReference()
-            val result = MoneroNative.txSetsResult(
-                lib.monero_wallet_sweep_output(h, MoneroJson.serialize(config), out), out
-            )
-            result.getTxs().singleOrNull() ?: throw MoneroError("monero-c did not create one transaction")
-        }
-    }
+    fun sweepOutput(config: MoneroTxConfig): MoneroTxWallet
 
     /**
      * Create one or more transactions that transfer funds from the wallet, through the RingCT construction of
@@ -283,21 +189,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * the wallet is view-only and the config says to relay, or the wallet has less unlocked money than the transfer
      * and its fee need
      */
-    fun createTxs(config: MoneroTxConfig): List<MoneroTxWallet> {
-        checkNotClosed()
-        // a view-only wallet cannot sign what it builds, so a transaction that it submits is garbage that the
-        // server refuses: it builds the unsigned set instead, which a full wallet signs and submits
-        if (config.relay == true && isViewOnly()) throw MoneroError("Cannot relay from a view-only wallet")
-        // the config is validated before it crosses the c abi, which cannot carry every amount
-        MoneroUtils.validateTxConfig(config)
-        return run { lib, h ->
-            val out = PointerByReference()
-            val result = MoneroNative.txSetsResult(
-                lib.monero_wallet_create_txs(h, MoneroJson.serialize(config), out), out
-            )
-            result.getTxs()
-        }
-    }
+    fun createTxs(config: MoneroTxConfig): List<MoneroTxWallet>
 
     /**
      * Relay a transaction that [createTxs] made without relaying, from its metadata.
@@ -307,9 +199,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @throws MoneroError if the wallet is closed, the metadata is not the metadata of a transaction, or the server
      * refuses the transaction
      */
-    fun relayTx(txMetadata: String): String {
-        return string { lib, h, out -> lib.monero_wallet_relay_tx(h, txMetadata, out) }
-    }
+    fun relayTx(txMetadata: String): String
 
     /**
      * Relay a transaction that [createTxs] made without relaying, from the transaction itself, through its
@@ -320,11 +210,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @throws MoneroError if the wallet is closed, the transaction has no metadata, or the server refuses the
      * transaction
      */
-    fun relayTx(tx: MoneroTxWallet): String {
-        checkNotClosed()
-        val metadata = tx.metadata ?: throw MoneroError("The transaction has no metadata to relay")
-        return relayTx(metadata)
-    }
+    fun relayTx(tx: MoneroTxWallet): String
 
     /**
      * Describe the transactions of an unsigned set, which answers the set bound to the commitment that
@@ -335,15 +221,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @throws MoneroError if the wallet is closed, the hex is not the hex of an unsigned set, or the
      * described set answers no commitment
      */
-    fun describeUnsignedTxSet(unsignedTxHex: String): MoneroUnsignedTxSet {
-        checkNotClosed()
-        return run { lib, h ->
-            val out = PointerByReference()
-            val described = MoneroNative.txSetsResult(lib.monero_wallet_describe_unsigned_tx_set(h, unsignedTxHex, out), out).txSets?.firstOrNull()
-                ?: throw MoneroError("monero-c did not describe the set")
-            MoneroUnsignedTxSet(unsignedTxHex, described.unsignedCommitment ?: throw MoneroError("monero-c described the set with no commitment"))
-        }
-    }
+    fun describeUnsignedTxSet(unsignedTxHex: String): MoneroUnsignedTxSet
 
     /**
      * Sign the transactions of a described set, which checks that the hex still carries the set that
@@ -355,9 +233,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @throws MoneroError if the wallet is closed, the wallet has no spend key, the hex is not the hex
      * of an unsigned set, or the set does not match the commitment
      */
-    fun signTxs(unsignedTxSet: MoneroUnsignedTxSet): List<MoneroTxWallet> {
-        return signTxs(unsignedTxSet.unsignedTxHex, unsignedTxSet.unsignedCommitment)
-    }
+    fun signTxs(unsignedTxSet: MoneroUnsignedTxSet): List<MoneroTxWallet>
 
     /**
      * Sign the transactions that [createTxs] made without relaying, from the hex of their unsigned set,
@@ -370,18 +246,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @throws MoneroError if the wallet is closed, the wallet has no spend key, or the hex is not the hex of an
      * unsigned set
      */
-    fun signTxs(unsignedTxHex: String): List<MoneroTxWallet> {
-        return signTxs(unsignedTxHex, null)
-    }
-
-    private fun signTxs(unsignedTxHex: String, expectedCommitment: String?): List<MoneroTxWallet> {
-        checkNotClosed()
-        return run { lib, h ->
-            val out = PointerByReference()
-            val result = MoneroNative.txSetsResult(lib.monero_wallet_sign_txs(h, unsignedTxHex, expectedCommitment, out), out)
-            result.getTxs()
-        }
-    }
+    fun signTxs(unsignedTxHex: String): List<MoneroTxWallet>
 
     /**
      * Submit the transactions that [signTxs] signed, from the hex of their signed set, which the server relays.
@@ -390,13 +255,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @return the hashes of the submitted transactions
      * @throws MoneroError if the wallet is closed, or the server refuses a transaction
      */
-    fun submitTxs(signedTxHex: String): List<String> {
-        checkNotClosed()
-        return run { lib, h ->
-            val out = PointerByReference()
-            MoneroNative.strings(lib.monero_wallet_submit_txs(h, signedTxHex, out), out)
-        }
-    }
+    fun submitTxs(signedTxHex: String): List<String>
 
     /**
      * Get the number of candidate spends that the last sync could not verify, which is greater than zero only for a
@@ -406,16 +265,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @return the number of unrefined spends
      * @throws MoneroError if the wallet is closed
      */
-    fun getUnrefinedSpendCount(): Long {
-        checkNotClosed()
-        return run { lib, h ->
-            val count = LongByReference()
-            MoneroNative.ok(lib.monero_wallet_light_get_unrefined_spend_count(h, count))
-            // the count is a number of spends, which fits a long for any wallet: a negative read is a broken answer
-            if (count.value < 0) throw MoneroError("The wallet answered a spend count that does not fit a long")
-            count.value
-        }
-    }
+    fun getUnrefinedSpendCount(): Long
 
     /**
      * Get the secret key of a transaction that the wallet built, which the wallet keeps when it builds one.
@@ -425,10 +275,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @throws MoneroError if the wallet is closed, the hash is not valid, or the wallet did not keep a key of the
      * transaction
      */
-    fun getTxKey(txHash: String): String {
-        checkNotClosed()
-        return secret { lib, h, out -> lib.monero_wallet_get_tx_key(h, txHash, out) }
-    }
+    fun getTxKey(txHash: String): String
 
     /**
      * Check that a transaction paid an address, with the secret key of the transaction. A light wallet server does not
@@ -443,10 +290,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @throws MoneroError if the wallet is closed, the wallet did not build the transaction, or the hash, the key or
      * the address is not valid
      */
-    fun checkTxKey(txHash: String, txKey: String, address: String): MoneroCheckTx {
-        checkNotClosed()
-        return json { lib, h, out -> lib.monero_wallet_check_tx_key(h, txHash, txKey, address, out) }
-    }
+    fun checkTxKey(txHash: String, txKey: String, address: String): MoneroCheckTx
 
     /**
      * Export the signed key images of the wallet, which a wallet that only reads imports to know which of
@@ -458,10 +302,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @return the key images, and the index of the first among the outputs of the wallet
      * @throws MoneroError if the wallet is closed, or it is not connected to the server
      */
-    fun exportKeyImages(all: Boolean): MoneroKeyImageExportResult {
-        checkNotClosed()
-        return json { lib, h, out -> lib.monero_wallet_export_key_images(h, all, out) }
-    }
+    fun exportKeyImages(all: Boolean): MoneroKeyImageExportResult
 
     /**
      * Import the signed key images of the outputs of the wallet, which the wallet that holds the spend
@@ -475,12 +316,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @throws MoneroError if the wallet is closed, the key images are not valid, or their signatures do
      * not pass the check of the server
      */
-    fun importKeyImages(keyImages: List<MoneroKeyImage>, offset: Long): MoneroKeyImageImportResult {
-        checkNotClosed()
-        return json { lib, h, out ->
-            lib.monero_wallet_import_key_images(h, MoneroJson.serialize(keyImages), offset, out)
-        }
-    }
+    fun importKeyImages(keyImages: List<MoneroKeyImage>, offset: Long): MoneroKeyImageImportResult
 
     /**
      * Freeze an output, which the wallet does not spend while it stays frozen. The setting survives the syncs of the
@@ -489,10 +325,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @param keyImage is the key image of the output to freeze
      * @throws MoneroError if the wallet is closed, or it does not have the output of the key image
      */
-    fun freezeOutput(keyImage: String) {
-        checkNotClosed()
-        run { lib, h -> MoneroNative.ok(lib.monero_wallet_freeze_output(h, keyImage)) }
-    }
+    fun freezeOutput(keyImage: String)
 
     /**
      * Thaw a frozen output, which the wallet spends again.
@@ -500,10 +333,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @param keyImage is the key image of the output to thaw
      * @throws MoneroError if the wallet is closed, or it does not have the output of the key image
      */
-    fun thawOutput(keyImage: String) {
-        checkNotClosed()
-        run { lib, h -> MoneroNative.ok(lib.monero_wallet_thaw_output(h, keyImage)) }
-    }
+    fun thawOutput(keyImage: String)
 
     /**
      * Get whether an output is frozen.
@@ -512,14 +342,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @return true if the output of the key image is frozen
      * @throws MoneroError if the wallet is closed, or it does not have the output of the key image
      */
-    fun isOutputFrozen(keyImage: String): Boolean {
-        checkNotClosed()
-        return run { lib, h ->
-            val frozen = ByteByReference()
-            MoneroNative.ok(lib.monero_wallet_is_output_frozen(h, keyImage, frozen))
-            frozen.value.toInt() != 0
-        }
-    }
+    fun isOutputFrozen(keyImage: String): Boolean
 
     /**
      * Scan the transactions of their hashes. A light wallet server does not carry the transactions of the chain: the
@@ -528,11 +351,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @param txHashes are the hashes of the transactions to scan, which must be empty
      * @throws MoneroError if the wallet is closed, or the list names a transaction
      */
-    fun scanTxs(txHashes: List<String>) {
-        checkNotClosed()
-        val hashes = txHashes.toTypedArray()
-        run { lib, h -> MoneroNative.ok(lib.monero_wallet_scan_txs(h, hashes, SizeT(hashes.size.toLong()))) }
-    }
+    fun scanTxs(txHashes: List<String>)
 
     // ------------------------------- STATE ----------------------------------
 
@@ -542,18 +361,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @return the network type
      * @throws MoneroError if the wallet is closed
      */
-    fun getNetworkType(): MoneroNetworkType {
-        checkNotClosed()
-        return run { lib, h ->
-            val networkType = IntByReference()
-            MoneroNative.ok(lib.monero_wallet_get_network_type(h, networkType))
-            val values = MoneroNetworkType.values()
-            if (networkType.value < 0 || networkType.value >= values.size) throw MoneroError(
-                "The wallet answered a network type that the library does not know: ${networkType.value}"
-            )
-            values[networkType.value]
-        }
-    }
+    fun getNetworkType(): MoneroNetworkType
 
     /**
      * Check if the wallet is view-only, which means it has no private spend key.
@@ -561,109 +369,16 @@ private constructor(private val handle: Pointer) : AutoCloseable {
      * @return true if the wallet is view-only, false otherwise
      * @throws MoneroError if the wallet is closed
      */
-    fun isViewOnly(): Boolean {
-        checkNotClosed()
-        return run { lib, h ->
-            val viewOnly = ByteByReference()
-            MoneroNative.ok(lib.monero_wallet_is_view_only(h, viewOnly))
-            viewOnly.value.toInt() != 0
-        }
-    }
+    fun isViewOnly(): Boolean
 
     /**
      * Check if the wallet is closed.
      *
      * @return true if the wallet is closed, false otherwise
      */
-    fun isClosed(): Boolean {
-        return closed
-    }
+    fun isClosed(): Boolean
 
-    /**
-     * Close the wallet, without saving it, since a light wallet has no files: closing it with a save is an error, and
-     * the wallet stays open. A close marks the wallet closed at once, and the calls that are in flight when it runs
-     * finish first: the close waits behind them on the thread of the wallet's calls. Every call of a closed wallet
-     * fails with "Wallet is closed", except the ones that need no wallet, and closing it again does nothing.
-     *
-     * The wait has no way out that a full wallet has: its requestShutdown() stops a sync that holds its close, and
-     * the c abi of monero-c gives that call to full wallets alone, so a light wallet cannot stop a sync that waits
-     * on a server that does not answer, and the close cannot be interrupted either. Set the timeoutMs of the
-     * connection that the wallet was made with to bound how long a call, and the close behind it, can wait.
-     *
-     * @param save is whether to save the wallet before closing it, which a light wallet does not support, so it
-     * has to be false
-     * @throws MoneroError if a save is asked for, which a light wallet does not support
-     */
-    @Synchronized
-    fun close(save: Boolean) {
-        if (closed) return
-        if (save) {
-            // a light wallet lives in memory: the c abi refuses the save and the wallet stays open, which leaves
-            // the flag false
-            run { lib, h -> MoneroNative.ok(lib.monero_wallet_close(h, save)) }
-            return
-        }
-
-        // the flag goes first, so the calls that start after it fail with the error and not on a freed handle. The
-        // close and the free run as one task that an interrupt of this thread cannot cancel, behind the calls that
-        // are in flight: a close or a free that the queue drops leaves the wallet and its keys in memory with no
-        // handle, which a retry of the close does not reach since the flag is set
-        closed = true
-        worker.runFinal {
-            try {
-                MoneroNative.ok(MoneroNative.lib.monero_wallet_close(handle, save))
-            } finally {
-                MoneroNative.lib.monero_wallet_free(handle)
-            }
-        }
-    }
-
-    override fun close() {
-        close(false)
-    }
-
-    // ------------------------------- PRIVATE ------------------------------------
-
-    private fun checkNotClosed() {
-        if (closed) throw MoneroError("Wallet is closed")
-    }
-
-    private fun <T> run(call: (MoneroC, Pointer) -> T): T {
-        return worker.call {
-            // the flag is read again on the thread of the calls, where it was written before the task that frees
-            // the handle was queued: a call that reaches the queue behind the free fails here, and does not run
-            // on the freed handle
-            checkNotClosed()
-            call(MoneroNative.lib, handle)
-        }
-    }
-
-    private inline fun <reified T> json(crossinline call: (MoneroC, Pointer, PointerByReference) -> Int): T {
-        return run { lib, h ->
-            val out = PointerByReference()
-            MoneroNative.json(call(lib, h, out), out, object : TypeReference<T>() {})
-        }
-    }
-
-    private fun string(call: (MoneroC, Pointer, PointerByReference) -> Int): String {
-        checkNotClosed()
-        return run { lib, h ->
-            val out = PointerByReference()
-            MoneroNative.text(call(lib, h, out), out) ?: throw MoneroError("monero-c returned no string")
-        }
-    }
-
-    /**
-     * Call the c abi for a secret of the wallet, which it wipes when it frees the string: the seed and the private
-     * keys.
-     */
-    private fun secret(call: (MoneroC, Pointer, PointerByReference) -> Int): String {
-        checkNotClosed()
-        return run { lib, h ->
-            val out = PointerByReference()
-            MoneroNative.secret(call(lib, h, out), out) ?: throw MoneroError("monero-c returned no string")
-        }
-    }
+    fun close(save: Boolean)
 
     companion object {
 
@@ -786,7 +501,7 @@ private constructor(private val handle: Pointer) : AutoCloseable {
             } finally {
                 lib.monero_rpc_connection_free(conn.value)
             }
-            return MoneroWalletLight(out.value)
+            return MoneroWalletLightDefault.of(out.value)
         }
     }
 }
