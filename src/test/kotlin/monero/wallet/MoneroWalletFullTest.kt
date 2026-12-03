@@ -231,6 +231,16 @@ class MoneroWalletFullTest : BaseMoneroWalletTest() {
         assertEquals("Invalid mnemonic", error.message)
     }
 
+    // the c reads the height as an unsigned number, which a negative one is not
+    @Test
+    fun testCreateWalletFromSeedWithANegativeRestoreHeightIsAnError() {
+        val config = config(walletPath())
+        config.seed = seed
+        config.restoreHeight = -1
+        val error = assertFailsWith<MoneroError> { MoneroWalletFull.createWalletFromSeed(config) }
+        assertEquals("Wallet restore height cannot be negative: -1", error.message)
+    }
+
     @Test
     fun testCreateWalletFromSeedWithoutASeedIsAnError() {
         val error = assertFailsWith<MoneroError> { MoneroWalletFull.createWalletFromSeed(config(walletPath())) }

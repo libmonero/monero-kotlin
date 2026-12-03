@@ -130,6 +130,8 @@ class MoneroWalletFull private constructor(handle: Pointer) : MoneroWalletNative
             val path = config.path ?: throw MoneroError("Must provide wallet path")
             val networkType = config.networkType ?: throw MoneroError("Must provide wallet network type")
             val seed = config.seed ?: throw MoneroError("Must provide wallet seed")
+            // the c reads the height as an unsigned number, which a negative one is not
+            if ((config.restoreHeight ?: 0) < 0) throw MoneroError("Wallet restore height cannot be negative: ${config.restoreHeight}")
             return wallet { lib, out -> lib.monero_wallet_create_from_seed(path, config.password, networkType.ordinal, seed, config.seedOffset, config.restoreHeight ?: 0, config.language, out) }
         }
 
@@ -149,6 +151,8 @@ class MoneroWalletFull private constructor(handle: Pointer) : MoneroWalletNative
         fun createWalletFromKeys(config: MoneroWalletConfig): MoneroWalletFull {
             val path = config.path ?: throw MoneroError("Must provide wallet path")
             val networkType = config.networkType ?: throw MoneroError("Must provide wallet network type")
+            // the c reads the height as an unsigned number, which a negative one is not
+            if ((config.restoreHeight ?: 0) < 0) throw MoneroError("Wallet restore height cannot be negative: ${config.restoreHeight}")
 
             // the C ABI takes the address and the keys as strings that are never null, empty when they are unused,
             // which the full wallet of monero-cpp reads as absent
