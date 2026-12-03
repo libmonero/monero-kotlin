@@ -2,7 +2,6 @@
 # Starts the regtest nodes and the wallet RPC servers of src/test/docker/docker-compose.yml, which the integration tests use, and waits until
 # they answer. It needs Docker and the ports 18080 to 18086, 18089 and 48080. Stop them with bin/cleanup_test_environment.sh.
 #
-#   MONERO_TAG    the tag of the images, master by default
 #   COMPOSE_FILE  the compose file, which is the one of src/test/docker by default
 set -euo pipefail
 
