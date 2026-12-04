@@ -288,11 +288,16 @@ abstract class BaseMoneroWalletSendTest {
                 viewOnly.importKeyImages(offline.exportKeyImages().keyImages!!)
                 assertEquals(balance, viewOnly.getBalance())
 
-                // the view-only wallet creates a transaction that it can not sign, and describes the set
-                // of it, which answers the commitment that the sign of the offline wallet checks
+                // the view-only wallet creates a transaction that it can not sign, and the set of it is
+                // described for its commitment, which the sign of the offline wallet checks: the wallet
+                // that only reads describes its own set when its surface serves the describe, and a wallet
+                // of monero-wallet-rpc has a server that refuses it for the watch-only, so the wallet
+                // that signs describes instead - both hold the same view key, which the commitment is
+                // taken with
                 val unsigned = viewOnly.createTx(txConfig(address, xmr * BigInteger.valueOf(3)))
                 val unsignedHex = assertNotNull(unsigned.txSet?.unsignedTxHex)
-                val unsignedCommitment = assertNotNull(viewOnly.describeUnsignedTxSet(unsignedHex).unsignedCommitment)
+                val describer = if (viewOnly is MoneroWalletFull) viewOnly else offline
+                val unsignedCommitment = assertNotNull(describer.describeUnsignedTxSet(unsignedHex).unsignedCommitment)
 
                 // the offline wallet signs it, and describes it
                 val signed = offline.signTxs(unsignedHex, unsignedCommitment)
