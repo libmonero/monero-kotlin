@@ -85,7 +85,7 @@ class MoneroWalletLightListenersIntegrationTest {
 
             // the removal of one that is not registered is an error, which the registry names
             val error = kotlin.test.assertFailsWith<monero.common.MoneroError> { wallet.removeListener(listener) }
-            assertTrue(error.message!!.contains("not registered"), error.message)
+            assertTrue("not registered" in (error.message ?: ""), error.message)
         } finally {
             wallet.close()
         }
