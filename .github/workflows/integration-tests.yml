@@ -141,11 +141,17 @@ jobs:
           --scan-class-path unit-tests/classes/test
           --reports-dir test-results
 
+      # a fixture or a library that is missing skips the tests that need it, which the launcher answers with a
+      # green run: the reason of a skip names it, and a run that skipped on one is red here
       - name: Fail when a missing fixture or library skipped the tests
         if: always()
-        uses: ./.github/actions/skip-reason
-        with:
-          results-dir: test-results
+        run: |
+          skipped=$(grep -h '<skipped' test-results/TEST-*.xml | grep -E 'monero-c did not load|has no light wallet|no monerod at|no monero-wallet-rpc at|went away|no monero-lws at' || true)
+          if [ -n "$skipped" ]; then
+            echo "::error::the run skipped tests on a fixture or a library that is missing"
+            echo "$skipped" | head -20
+            exit 1
+          fi
 
       # the report that Codacy reads, from the classes that ran. Whatever the tests did, the agent wrote what they ran. The coverage of the unit
       # tests is the one of unit-tests.yml, and codacy.yml sends both
@@ -309,11 +315,17 @@ jobs:
           --select-class monero.wallet.ThawSweepRaceIntegrationTest
           --reports-dir test-results
 
+      # a fixture or a library that is missing skips the tests that need it, which the launcher answers with a
+      # green run: the reason of a skip names it, and a run that skipped on one is red here
       - name: Fail when a missing fixture or library skipped the tests
         if: always()
-        uses: ./.github/actions/skip-reason
-        with:
-          results-dir: test-results
+        run: |
+          skipped=$(grep -h '<skipped' test-results/TEST-*.xml | grep -E 'monero-c did not load|has no light wallet|no monerod at|no monero-wallet-rpc at|went away|no monero-lws at' || true)
+          if [ -n "$skipped" ]; then
+            echo "::error::the run skipped tests on a fixture or a library that is missing"
+            echo "$skipped" | head -20
+            exit 1
+          fi
 
       # the report that Codacy reads, from the classes that ran: the light wallet surface is covered only by these
       # tests, which without the report leave the lines of its methods uncovered in the coverage of the library
