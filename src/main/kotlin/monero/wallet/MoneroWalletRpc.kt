@@ -10,6 +10,7 @@ import monero.internal.SizeT
 import monero.wallet.model.MoneroAccount
 import monero.wallet.model.MoneroAccountTag
 import monero.wallet.model.MoneroWalletConfig
+import monero.wallet.model.MoneroTxSet
 
 /**
  * Implements a Monero wallet that lives on a monero-wallet-rpc server: the keys, the files and the sync are the server's, and the
@@ -38,6 +39,24 @@ class MoneroWalletRpc(rpc: MoneroRpcConnection) : MoneroWalletNative(connect(rpc
     }
 
     // ------------------------------- THE SERVER ----------------------------------
+
+    /**
+     * Sign the unsigned transactions that a wallet of the server made, through the server. A server of monero-wallet-rpc has no
+     * concept of a commitment, and the check of the set is the caller's to make before the hex reaches the wallet that signs:
+     * the commitment this takes is read and not checked, since the server signs the hex it is given.
+     *
+     * @param unsignedTxHex is the unsigned tx hex of the set that the other wallet made
+     * @param expectedCommitment is read and not checked, since the server cannot check it
+     * @return the tx set with the signed transactions and their hex
+     * @throws MoneroError if the wallet is closed, is view-only, or the hex is not unsigned transactions of this wallet
+     */
+    override fun signTxs(unsignedTxHex: String, expectedCommitment: String): MoneroTxSet {
+        checkNotClosed()
+        return txSetOf(run { lib, h ->
+            val out = PointerByReference()
+            MoneroNative.txSetsResult(lib.monero_wallet_sign_txs(h, unsignedTxHex, null, out), out)
+        })
+    }
 
     /**
      * Open a wallet of the server, by its name.
