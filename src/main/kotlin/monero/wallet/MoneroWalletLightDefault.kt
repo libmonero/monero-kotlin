@@ -139,28 +139,47 @@ private constructor(private val handle: Pointer) : MoneroWalletLight {
     override fun addListener(listener: MoneroWalletListener) {
         // the check is inside the lock, since the close clears the listeners under it: a check that passes outside
         // races a close that clears the map and frees the handle under the lock this path is about to take
+        val events: WalletEvents
         synchronized(listeners) {
             checkNotClosed()
             if (listener in listeners) return
-            val events = WalletEvents(listener)
-            // the outcome is taken as a result, so the events close on the failure of the add
-            // and the error reaches the caller as it is
-            val added = runCatching { run { lib, h -> MoneroNative.ok(lib.monero_wallet_add_listener(h, events.handle)) } }
-            added.exceptionOrNull()?.let { events.close() }
-            added.getOrThrow()
+            events = WalletEvents(listener)
+        }
+        // the native add runs outside the lock: the final task of the close takes this monitor on the
+        // worker, and a call that blocks on the worker under the lock would invert the order of the two
+        // and deadlock the close, the add and the worker together
+        val added = runCatching { run { lib, h -> MoneroNative.ok(lib.monero_wallet_add_listener(h, events.handle)) } }
+        added.exceptionOrNull()?.let { events.close() }
+        added.getOrThrow()
+        synchronized(listeners) {
+            if (closed) {
+                // the close won the race and its final task freed what the map held, which this
+                // events never entered: it closes here, since nothing else will
+                events.close()
+                throw MoneroError("Wallet is closed")
+            }
             listeners[listener] = events
         }
     }
 
     override fun removeListener(listener: MoneroWalletListener) {
         // the same check under the same lock as the one of the add, for the same reason
+        val events: WalletEvents
         synchronized(listeners) {
             checkNotClosed()
-            val events = listeners[listener] ?: throw MoneroError("Listener is not registered with wallet")
-            run { lib, h -> MoneroNative.ok(lib.monero_wallet_remove_listener(h, events.handle)) }
-            listeners.remove(listener)
-            events.close()
+            events = listeners[listener] ?: throw MoneroError("Listener is not registered with wallet")
         }
+        // the native remove runs outside the lock for the same reason as the add of one
+        run { lib, h -> MoneroNative.ok(lib.monero_wallet_remove_listener(h, events.handle)) }
+        synchronized(listeners) {
+            if (closed) {
+                // the close won the race and its final task closed what the map held, this
+                // events with it: the caller reads the close, and nothing closes twice
+                throw MoneroError("Wallet is closed")
+            }
+            listeners.remove(listener)
+        }
+        events.close()
     }
 
     override fun getListeners(): List<MoneroWalletListener> {
