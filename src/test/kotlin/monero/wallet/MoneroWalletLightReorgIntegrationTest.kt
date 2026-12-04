@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Order
 
 @Tag("integration")
+@Tag("light")
 @Order(17)
 class MoneroWalletLightReorgIntegrationTest {
     @BeforeTest

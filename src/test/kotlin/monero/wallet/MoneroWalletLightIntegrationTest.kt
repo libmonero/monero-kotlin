@@ -40,6 +40,7 @@ import org.junit.jupiter.api.Tag
  */
 @Order(1)
 @Tag("integration")
+@Tag("light")
 class MoneroWalletLightIntegrationTest {
 
     // the throwaway regtest account of the captures, whose ground truth the tests assert

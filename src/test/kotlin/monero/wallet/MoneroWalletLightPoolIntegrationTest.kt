@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Tag
  */
 @Order(8)
 @Tag("integration")
+@Tag("light")
 class MoneroWalletLightPoolIntegrationTest {
 
     // the seed of the shared test wallet of BaseMoneroWalletTest, whose unlocked money the test spends

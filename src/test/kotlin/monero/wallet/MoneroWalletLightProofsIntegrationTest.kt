@@ -43,6 +43,7 @@ import org.junit.jupiter.api.Tag
  */
 @Order(10)
 @Tag("integration")
+@Tag("light")
 class MoneroWalletLightProofsIntegrationTest {
 
     // the address of the python test wallet of the node, which every wallet of these tests can pay: a

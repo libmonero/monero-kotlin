@@ -11,7 +11,7 @@
 services:
 
   node:
-    image: lalanza808/monero:v0.18.5.1
+    image: lalanza808/monero@sha256:5a36d3058decd50d76f7b1f55a2dc934f33120e0fc4c55e8cbcf7f6f44f02955
     container_name: monero_kotlin_lws_node
     # --fixed-difficulty: otherwise the difficulty grows about 10x per block, and generateblocks times out
     command: [
@@ -38,7 +38,7 @@ services:
     restart: "no"
 
   lws:
-    image: ghcr.io/vtnerd/monero-lws:amd64-52cf3fe54b2ddf15351ed7b6d62880edc6c603e8
+    image: ghcr.io/vtnerd/monero-lws@sha256:6928a8f3c8c177cc4e0813a61359c3fcea6a9114c547b5a4bad18cb58f443520
     container_name: monero_kotlin_lws
     # --auto-accept-creation: no admin run of monero-lws-admin is needed to accept the account of /login.
     # --auto-accept-import: creating a light wallet for an address the server does not have asks the server to import

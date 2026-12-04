@@ -46,6 +46,7 @@ import org.junit.jupiter.api.Tag
  */
 @Order(2)
 @Tag("integration")
+@Tag("light")
 class MoneroWalletSendIntegrationTest {
 
     

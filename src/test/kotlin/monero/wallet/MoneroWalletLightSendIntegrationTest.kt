@@ -41,6 +41,7 @@ import org.junit.jupiter.api.Tag
  */
 @Order(11)
 @Tag("integration")
+@Tag("light")
 class MoneroWalletLightSendIntegrationTest {
 
     private val connection: MoneroRpcConnection by lazy { MoneroRpcConnection(LwsSupport.lwsUri) }

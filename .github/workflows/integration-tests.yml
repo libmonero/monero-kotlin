@@ -13,6 +13,7 @@ on:
       - 'donate.png'
   push:
     branches: [main, wallet-light]
+    tags: ['v*']
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -134,7 +135,10 @@ jobs:
           java -javaagent:unit-tests/jacoco/jacocoagent.jar=destfile=coverage/jacoco.exec,includes=monero.*
           -cp "unit-tests/lib/*" org.junit.platform.console.ConsoleLauncher execute
           --disable-banner --details=summary
-          --include-tag integration --fail-if-no-tests
+          --include-tag integration --exclude-tag light --fail-if-no-tests
+          # the light family carries its own tag, since this job runs no monero-lws: the
+          # light classes skip without one, which is their design here and not a fixture
+          # that went missing, so the guard of the skips below must not read them
           --class-path unit-tests/classes/main
           --class-path unit-tests/classes/test
           --class-path unit-tests/resources/test
@@ -299,6 +303,7 @@ jobs:
           --class-path unit-tests/resources/test
           --select-class monero.wallet.MoneroWalletLightIntegrationTest
           --select-class monero.wallet.MoneroWalletSendIntegrationTest
+          --select-class monero.wallet.MoneroWalletLightListenersIntegrationTest
           --select-class monero.wallet.MoneroWalletLightConnectionIntegrationTest
           --select-class monero.wallet.MoneroWalletLightReopenIntegrationTest
           --select-class monero.wallet.MoneroWalletLightMiningIntegrationTest

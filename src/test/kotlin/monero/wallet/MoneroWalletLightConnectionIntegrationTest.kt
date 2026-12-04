@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Tag
  */
 @Order(4)
 @Tag("integration")
+@Tag("light")
 class MoneroWalletLightConnectionIntegrationTest {
 
     // a connection to a port that nothing listens on, the one of the offline suite of MoneroWalletLightTest

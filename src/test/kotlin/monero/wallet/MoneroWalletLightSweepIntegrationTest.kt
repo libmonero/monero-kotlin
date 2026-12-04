@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Order
  */
 @Order(15)
 @Tag("integration")
+@Tag("light")
 class MoneroWalletLightSweepIntegrationTest {
     @BeforeTest
     fun requireLibraryAndServer() {

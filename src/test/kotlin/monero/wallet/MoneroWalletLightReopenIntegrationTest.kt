@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Tag
  */
 @Order(5)
 @Tag("integration")
+@Tag("light")
 class MoneroWalletLightReopenIntegrationTest {
 
     // the seed of the shared test wallet of BaseMoneroWalletTest, whose account the shared chain has paid

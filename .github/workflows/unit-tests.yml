@@ -12,6 +12,7 @@ on:
       - 'donate.png'
   push:
     branches: [main, wallet-light]
+    tags: ['v*']
     paths-ignore:
       - '**.md'
       - 'docs/**'
