@@ -18,6 +18,7 @@ import monero.daemon.model.MoneroNetworkType
 import monero.wallet.model.MoneroDestination
 import monero.wallet.model.MoneroTxConfig
 import monero.wallet.model.MoneroTxWallet
+import monero.wallet.model.MoneroUnsignedTxSet
 import monero.wallet.model.MoneroWalletConfig
 
 /**
@@ -401,7 +402,8 @@ class MoneroWalletLightTest {
     fun signTxs_WithHexThatIsNotAnUnsignedSet_IsAnError() {
         val wallet = MoneroWalletLight.createWallet(config(), offlineConnection)
         try {
-            val error = assertFailsWith<MoneroError> { wallet.signTxs("this is not hex") }
+            val set = MoneroUnsignedTxSet("this is not hex", "00")
+            val error = assertFailsWith<MoneroError> { wallet.signTxs(set) }
             assertEquals("Failed to parse hex.", error.message)
         } finally {
             wallet.close()

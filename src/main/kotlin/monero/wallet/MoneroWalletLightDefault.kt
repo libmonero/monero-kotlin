@@ -343,25 +343,13 @@ private constructor(private val handle: Pointer) : MoneroWalletLight {
      * of an unsigned set, or the set does not match the commitment
      */
     override     fun signTxs(unsignedTxSet: MoneroUnsignedTxSet): List<MoneroTxWallet> {
-        return signTxs(unsignedTxSet.unsignedTxHex, unsignedTxSet.unsignedCommitment)
+        // a set that a describe answered carries its commitment, which the sign checks the set
+        // against: a set without one cannot be checked, so it does not sign
+        val commitment = unsignedTxSet.unsignedCommitment ?: throw MoneroError("An unsigned tx set carries no commitment to check its hex against")
+        return signTxs(unsignedTxSet.unsignedTxHex, commitment)
     }
 
-    /**
-     * Sign the transactions that [createTxs] made without relaying, from the hex of their unsigned set,
-     * without the check of the set: a hex that was swapped or rewritten after its describe is signed
-     * unseen. [describeUnsignedTxSet] answers the set that carries the check. The wallet has to hold
-     * the spend key of its address, which a wallet that only reads does not have.
-     *
-     * @param unsignedTxHex is the hex of the unsigned set, which a transaction of [createTxs] carries
-     * @return the transactions of the signed set
-     * @throws MoneroError if the wallet is closed, the wallet has no spend key, or the hex is not the hex of an
-     * unsigned set
-     */
-    override     fun signTxs(unsignedTxHex: String): List<MoneroTxWallet> {
-        return signTxs(unsignedTxHex, null)
-    }
-
-    private fun signTxs(unsignedTxHex: String, expectedCommitment: String?): List<MoneroTxWallet> {
+    private fun signTxs(unsignedTxHex: String, expectedCommitment: String): List<MoneroTxWallet> {
         checkNotClosed()
         return run { lib, h ->
             val out = PointerByReference()

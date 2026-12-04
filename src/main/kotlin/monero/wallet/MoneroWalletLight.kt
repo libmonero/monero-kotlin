@@ -236,19 +236,6 @@ interface MoneroWalletLight : AutoCloseable {
     fun signTxs(unsignedTxSet: MoneroUnsignedTxSet): List<MoneroTxWallet>
 
     /**
-     * Sign the transactions that [createTxs] made without relaying, from the hex of their unsigned set,
-     * without the check of the set: a hex that was swapped or rewritten after its describe is signed
-     * unseen. [describeUnsignedTxSet] answers the set that carries the check. The wallet has to hold
-     * the spend key of its address, which a wallet that only reads does not have.
-     *
-     * @param unsignedTxHex is the hex of the unsigned set, which a transaction of [createTxs] carries
-     * @return the transactions of the signed set
-     * @throws MoneroError if the wallet is closed, the wallet has no spend key, or the hex is not the hex of an
-     * unsigned set
-     */
-    fun signTxs(unsignedTxHex: String): List<MoneroTxWallet>
-
-    /**
      * Submit the transactions that [signTxs] signed, from the hex of their signed set, which the server relays.
      *
      * @param signedTxHex is the hex of the signed set, which a transaction of [signTxs] carries

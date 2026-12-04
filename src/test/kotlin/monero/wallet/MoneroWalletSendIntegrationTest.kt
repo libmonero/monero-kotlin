@@ -23,6 +23,7 @@ import monero.daemon.model.MoneroNetworkType
 import monero.wallet.model.MoneroDestination
 import monero.wallet.model.MoneroTxConfig
 import monero.wallet.model.MoneroTxQuery
+import monero.wallet.model.MoneroUnsignedTxSet
 import monero.wallet.model.MoneroWalletConfig
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Order
@@ -234,7 +235,8 @@ class MoneroWalletSendIntegrationTest {
                         // the signature changes nothing of the transaction, so the fee of the signed one is the fee of the
                         // construction, which the unsigned set carries
                         thirdFee = assertNotNull(unsigned.fee)
-                        val signedTxs = sender.signTxs(unsignedTxHex)
+                        val unsignedCommitment = assertNotNull(unsigned.txSet?.unsignedCommitment, "a set that a create answered carries its commitment")
+                        val signedTxs = sender.signTxs(MoneroUnsignedTxSet(unsignedTxHex, unsignedCommitment))
                         val signed = signedTxs.single()
                         val signedTxHex = assertNotNull(signed.txSet?.signedTxHex)
                         thirdHash = assertNotNull(signed.hash)
