@@ -131,14 +131,14 @@ jobs:
         env:
           # the logs of the tests go in the results that are uploaded
           MONERO_KOTLIN_TEST_LOG_DIR: test-results/logs
+        # the light family carries its own tag, since this job runs no monero-lws: the
+        # light classes skip without one, which is their design here and not a fixture
+        # that went missing, so the guard of the skips below must not read them
         run: >
           java -javaagent:unit-tests/jacoco/jacocoagent.jar=destfile=coverage/jacoco.exec,includes=monero.*
           -cp "unit-tests/lib/*" org.junit.platform.console.ConsoleLauncher execute
           --disable-banner --details=summary
           --include-tag integration --exclude-tag light --fail-if-no-tests
-          # the light family carries its own tag, since this job runs no monero-lws: the
-          # light classes skip without one, which is their design here and not a fixture
-          # that went missing, so the guard of the skips below must not read them
           --class-path unit-tests/classes/main
           --class-path unit-tests/classes/test
           --class-path unit-tests/resources/test
