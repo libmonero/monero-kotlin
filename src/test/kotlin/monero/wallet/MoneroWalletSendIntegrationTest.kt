@@ -235,8 +235,8 @@ class MoneroWalletSendIntegrationTest {
                         // the signature changes nothing of the transaction, so the fee of the signed one is the fee of the
                         // construction, which the unsigned set carries
                         thirdFee = assertNotNull(unsigned.fee)
-                        val unsignedCommitment = assertNotNull(unsigned.txSet?.unsignedCommitment, "a set that a create answered carries its commitment")
-                        val signedTxs = sender.signTxs(MoneroUnsignedTxSet(unsignedTxHex, unsignedCommitment))
+                        val described = it.describeUnsignedTxSet(unsignedTxHex)
+                        val signedTxs = sender.signTxs(described)
                         val signed = signedTxs.single()
                         val signedTxHex = assertNotNull(signed.txSet?.signedTxHex)
                         thirdHash = assertNotNull(signed.hash)

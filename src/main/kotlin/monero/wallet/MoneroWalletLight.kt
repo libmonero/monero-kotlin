@@ -21,6 +21,7 @@ import monero.wallet.model.MoneroKeyImageExportResult
 import monero.wallet.model.MoneroKeyImageImportResult
 import monero.wallet.model.MoneroSyncResult
 import monero.wallet.model.MoneroUnsignedTxSet
+import monero.wallet.model.MoneroWalletListener
 import monero.wallet.model.MoneroTxConfig
 import monero.wallet.model.MoneroTxQuery
 import monero.wallet.model.MoneroTxWallet
@@ -339,6 +340,36 @@ interface MoneroWalletLight : AutoCloseable {
      * @throws MoneroError if the wallet is closed, or the list names a transaction
      */
     fun scanTxs(txHashes: List<String>)
+
+    // ------------------------------- LISTENERS ----------------------------------
+
+    /**
+     * Register a listener, which is notified of the sync of the wallet, of its new blocks, of the changes of its balances and of the
+     * outputs that it receives and spends, one notification after the other and in order. They are notified on a thread of the listener,
+     * which does not hold the other calls of the wallet, so a notification can call the wallet. A notification that does not return
+     * holds the next ones, and the close of the wallet. A listener that throws is skipped for that notification. A listener that is
+     * registered already stays as it is.
+     *
+     * @param listener is the listener to register
+     * @throws MoneroError if the wallet is closed
+     */
+    fun addListener(listener: MoneroWalletListener)
+
+    /**
+     * Unregister a listener.
+     *
+     * @param listener is a listener that was registered with the wallet
+     * @throws MoneroError if the wallet is closed, or the listener is not registered
+     */
+    fun removeListener(listener: MoneroWalletListener)
+
+    /**
+     * Get the listeners that are registered with the wallet, in the order that they were added.
+     *
+     * @return the listeners
+     * @throws MoneroError if the wallet is closed
+     */
+    fun getListeners(): List<MoneroWalletListener>
 
     // ------------------------------- STATE ----------------------------------
 

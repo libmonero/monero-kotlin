@@ -27,6 +27,8 @@ import monero.wallet.model.MoneroTxWallet
 import monero.wallet.model.MoneroWalletBlocksResult
 import monero.wallet.model.MoneroWalletConfig
 import monero.wallet.model.MoneroCheckTx
+import monero.internal.WalletEvents
+import monero.wallet.model.MoneroWalletListener
 
 /**
  * The default implementation of the light wallet interface, which lives over the C ABI of monero-c.
@@ -38,6 +40,10 @@ private constructor(private val handle: Pointer) : MoneroWalletLight {
     // volatile: the calls read it from any thread, and the close writes it under its lock
     @Volatile
     private var closed = false
+
+    // the listeners that were added, with the native listener of each: the lock of the map orders the adds and the
+    // removes of the callers, and close frees what is left
+    private val listeners = LinkedHashMap<MoneroWalletListener, WalletEvents>()
 
     // ------------------------------- KEYS, SEED AND ADDRESSES ----------------------------------
 
@@ -123,7 +129,51 @@ private constructor(private val handle: Pointer) : MoneroWalletLight {
         if (startHeight != null && startHeight < 0) throw MoneroError(
             "The start height $startHeight of the sync is negative"
         )
-        return json { lib, h, out -> lib.monero_wallet_sync(h, startHeight?.let { LongByReference(it) }, null, out) }
+        val result: MoneroSyncResult = json { lib, h, out -> lib.monero_wallet_sync(h, startHeight?.let { LongByReference(it) }, null, out) }
+        flushListeners()
+        return result
+    }
+
+    // ------------------------------- LISTENERS ----------------------------------
+
+    override     fun addListener(listener: MoneroWalletListener) {
+        // the check is inside the lock, since the close clears the listeners under it: a check that passes outside
+        // races a close that clears the map and frees the handle under the lock this path is about to take
+        synchronized(listeners) {
+            checkNotClosed()
+            if (listener in listeners) return
+            val events = WalletEvents(listener)
+            try {
+                run { lib, h -> MoneroNative.ok(lib.monero_wallet_add_listener(h, events.handle)) }
+            } catch (e: Throwable) {
+                events.close()
+                throw e
+            }
+            listeners[listener] = events
+        }
+    }
+
+    override     fun removeListener(listener: MoneroWalletListener) {
+        // the same check under the same lock as the one of the add, for the same reason
+        synchronized(listeners) {
+            checkNotClosed()
+            val events = listeners[listener] ?: throw MoneroError("Listener is not registered with wallet")
+            run { lib, h -> MoneroNative.ok(lib.monero_wallet_remove_listener(h, events.handle)) }
+            listeners.remove(listener)
+            events.close()
+        }
+    }
+
+    override     fun getListeners(): List<MoneroWalletListener> {
+        checkNotClosed()
+        return synchronized(listeners) { listeners.keys.toList() }
+    }
+
+    // The listeners that are registered are notified on threads of their own, so a call that makes the wallet notify them, such as a sync, waits
+    // for them to be notified of all of it before it returns: without that, the last notifications of the sync can come after it
+    private fun flushListeners() {
+        val events = synchronized(listeners) { listeners.values.toList() }
+        events.forEach { it.flush() }
     }
 
     /**
@@ -589,6 +639,11 @@ private constructor(private val handle: Pointer) : MoneroWalletLight {
                 MoneroNative.ok(MoneroNative.lib.monero_wallet_close(handle, save))
             } finally {
                 MoneroNative.lib.monero_wallet_free(handle)
+                // the events of the listeners hold threads of their own, which the close of the wallet stops
+                synchronized(listeners) {
+                    listeners.values.forEach { it.close() }
+                    listeners.clear()
+                }
             }
         }
     }

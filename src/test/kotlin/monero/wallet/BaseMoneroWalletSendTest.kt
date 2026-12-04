@@ -288,10 +288,11 @@ abstract class BaseMoneroWalletSendTest {
                 viewOnly.importKeyImages(offline.exportKeyImages().keyImages!!)
                 assertEquals(balance, viewOnly.getBalance())
 
-                // the view-only wallet creates a transaction that it can not sign
+                // the view-only wallet creates a transaction that it can not sign, and describes the set
+                // of it, which answers the commitment that the sign of the offline wallet checks
                 val unsigned = viewOnly.createTx(txConfig(address, xmr * BigInteger.valueOf(3)))
                 val unsignedHex = assertNotNull(unsigned.txSet?.unsignedTxHex)
-                val unsignedCommitment = assertNotNull(unsigned.txSet?.unsignedCommitment)
+                val unsignedCommitment = assertNotNull(viewOnly.describeUnsignedTxSet(unsignedHex).unsignedCommitment)
 
                 // the offline wallet signs it, and describes it
                 val signed = offline.signTxs(unsignedHex, unsignedCommitment)
