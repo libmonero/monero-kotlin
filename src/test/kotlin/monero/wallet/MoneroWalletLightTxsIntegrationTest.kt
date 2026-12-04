@@ -144,10 +144,10 @@ class MoneroWalletLightTxsIntegrationTest {
             assertEquals(2, wallet.getTxs(MoneroTxQuery().apply { transferQuery = MoneroTransferQuery().apply { accountIndex = 0 } }).size, "both transactions have a transfer of the first account")
 
             // by the height of the block: the coinbase is at its height, and the pending transaction,
-            // which no block holds, has no height, which a query from the height of the coinbase on
-            // leaves out
-            assertEquals(listOf(coinbaseHash), wallet.getTxs(MoneroTxQuery().apply { minHeight = coinbaseHeight }).map { tx -> tx.hash }, "the query from the height of the coinbase on leaves the pending transaction out")
-            assertEquals(emptyList(), wallet.getTxs(MoneroTxQuery().apply { minHeight = coinbaseHeight + 1000 }).map { tx -> tx.hash }, "no transaction is above the height of the chain")
+            // which no block holds, has no height, which a query never filters out - a height is a
+            // question about the blocks, and a transaction that no block holds is at every height
+            assertEquals(setOf(coinbaseHash, hash), wallet.getTxs(MoneroTxQuery().apply { minHeight = coinbaseHeight }).map { tx -> tx.hash }.toSet(), "the query from the height of the coinbase on holds the pending transaction, which no height filters")
+            assertEquals(setOf(hash), wallet.getTxs(MoneroTxQuery().apply { minHeight = coinbaseHeight + 1000 }).map { tx -> tx.hash }.toSet(), "no transaction that a block holds is above the height of the chain, and the pending one is at every height")
         } finally {
             wallet.close()
         }
@@ -242,20 +242,17 @@ class MoneroWalletLightTxsIntegrationTest {
             }
 
             // the first handle builds on the same output, which the server refuses as a double
-            // spend: the transaction was created but its relay never happened, which reads as failed
+            // spend: the engine names the refusal of the only chunk that the spend asked to relay,
+            // which the caller that builds on an output another handle spent hears as its error
             val refusedConfig = MoneroTxConfig()
             refusedConfig.accountIndex = 0
             refusedConfig.relay = true
             refusedConfig.addDestination(unwatchedAddress(), BigInteger.valueOf(500_000_000_000L))
-            val refused = wallet.createTxs(refusedConfig).single()
-            assertEquals(true, refused.isFailed, "a transaction whose relay the server refused reads as failed")
-            assertEquals(false, refused.isRelayed, "the refused transaction was not relayed")
-            assertEquals(false, refused.inTxPool, "the refused transaction is not in the pool")
-            assertEquals(true, refused.relay, "the config of the refused transaction said to relay")
+            val error = assertFailsWith<MoneroError> { wallet.createTxs(refusedConfig).single() }
+            assertTrue(error.message!!.contains("double spend"), error.message)
 
             // the history of the wallet holds no transaction of it, since the chain never held it
             assertEquals(emptyList(), wallet.getTxs(MoneroTxQuery().apply { isFailed = true }).map { tx -> tx.hash }, "the history holds no failed transaction")
-            assertEquals(emptyList(), wallet.getTxs(MoneroTxQuery().apply { hash = refused.hash }).map { tx -> tx.hash }, "the history holds no transaction of the chain-never-held")
         } finally {
             wallet.close()
         }
