@@ -23,6 +23,7 @@ A Kotlin library for creating Monero applications using RPC and a C ABI to [mone
 * Supports a daemon RPC client.
 * Supports a keys-only wallet, and a full wallet with its files, sync, transactions and multisig.
 * Supports a wallet RPC client for the wallets of a monero-wallet-rpc server.
+* Supports a light wallet on a monero-lws server, which scans the chain for it.
 * Daemon implementations are interchangeable by conforming to a [common interface](src/main/kotlin/monero/daemon/MoneroDaemon.kt).
 * Uses a clearly defined [data model and API specification](https://github.com/libmonero/monero-kotlin/blob/main/docs/monero-spec.pdf) intended to be intuitive and robust.
 * Fetch and process binary data from the daemon (e.g. raw blocks).

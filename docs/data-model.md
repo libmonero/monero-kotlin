@@ -9,7 +9,7 @@ The data model of monero-kotlin is the one of [monero-cpp](https://github.com/wo
 | `monero.common` | `MoneroError`, `MoneroRpcError`, `MoneroRpcConnection`, `MoneroUtils` and `MoneroJson` |
 | `monero.daemon` | the `MoneroDaemon` interface, `MoneroDaemonDefault` and `MoneroDaemonRpc` |
 | `monero.daemon.model` | the models of the daemon: blocks, headers, transactions, peers, the pool and the rest |
-| `monero.wallet` | the `MoneroWallet` interface, `MoneroWalletDefault`, `MoneroWalletFull`, `MoneroWalletKeys` and `MoneroWalletRpc` |
+| `monero.wallet` | the `MoneroWallet` interface, `MoneroWalletDefault`, `MoneroWalletFull`, `MoneroWalletKeys` and `MoneroWalletRpc`, and the `MoneroWalletLight` interface with `MoneroWalletLightDefault` |
 | `monero.wallet.model` | the models of a wallet: transactions, transfers, outputs, accounts, subaddresses, queries and configs |
 
 ## Types
@@ -24,6 +24,8 @@ The data model of monero-kotlin is the one of [monero-cpp](https://github.com/wo
 Daemon implementations are interchangeable by conforming to [MoneroDaemon](../src/main/kotlin/monero/daemon/MoneroDaemon.kt), and the wallets to [MoneroWallet](../src/main/kotlin/monero/wallet/MoneroWallet.kt).
 
 `MoneroDaemonDefault` and `MoneroWalletDefault` are the abstract bases: they write the functions that are the same for every implementation with the ones that they call. What an implementation does not override throws a `MoneroError` that says `<function> is not supported`, so an implementation has the functions that it can do and nothing else. A keys-only wallet, for example, has no daemon to ask.
+
+A light wallet has an interface of its own, [MoneroWalletLight](../src/main/kotlin/monero/wallet/MoneroWalletLight.kt), since a wallet that a monero-lws server scans for needs no monerod and no wallet files of its own. `MoneroWalletLightDefault`, its implementation over the C ABI of monero-c, is internal, and a light wallet is made and opened through the companion of the interface.
 
 ## Errors
 
