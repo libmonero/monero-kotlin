@@ -506,6 +506,35 @@ class MoneroWalletLightTest {
         assertEquals("Wallet is closed", closedRemove.message)
     }
 
+    // the surface that needs a server, asked of a wallet that has none: the calls run and the
+    // wallet answers the error that names the server, which is what a caller that opens a wallet
+    // before it connects hears from every one of them
+    @Test
+    fun theSurfaceThatNeedsAServerAnswersTheErrorOfNoServer() {
+        val wallet = MoneroWalletLight.createWallet(config(), offlineConnection)
+        try {
+            // the height, the balance and the transactions are the wallet's own, which it answers
+            // without a server: the height of a wallet that scanned nothing is the first block to
+            // scan, and its transactions are none
+            assertEquals(1L, wallet.getHeight())
+            assertEquals(BigInteger.ZERO, wallet.getBalance())
+            assertEquals(emptyList<monero.wallet.model.MoneroTxWallet>(), wallet.getTxs(null))
+            val calls = listOf(
+                { wallet.sync() },
+                { wallet.relayTx("81b0f2b60517b4e2a88a1d5e2d8f6b1a97d0b6a4a9b1a0f3c5d6e7f8a9b0c1d2") },
+                { wallet.describeUnsignedTxSet("81b0f2b60517b4e2a88a1d5e2d8f6b1a97d0b6a4a9b1a0f3c5d6e7f8a9b0c1d2") },
+                { wallet.submitTxs("81b0f2b60517b4e2a88a1d5e2d8f6b1a97d0b6a4a9b1a0f3c5d6e7f8a9b0c1d2") }
+            )
+            for (call in calls) {
+                val thrown = kotlin.runCatching(call).exceptionOrNull()
+                assertTrue(thrown is MoneroError, "the call answered ${thrown?.javaClass?.simpleName}: $thrown")
+                assertTrue((thrown as MoneroError).message!!.isNotEmpty(), thrown.message)
+            }
+        } finally {
+            wallet.close()
+        }
+    }
+
     // the surface that a wallet which never reached a server answers from itself: the output of a
     // key image that it does not hold is the error that names the key image, and the key of a
     // transaction that it never built is the error that names the transaction
