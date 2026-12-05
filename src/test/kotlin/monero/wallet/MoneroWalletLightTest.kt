@@ -10,6 +10,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import monero.NativeTestSupport
 import monero.common.MoneroError
@@ -527,6 +528,15 @@ class MoneroWalletLightTest {
             // itself
             val exported = wallet.exportKeyImages(true)
             assertTrue(exported.keyImages == null || exported.keyImages!!.isEmpty(), "a wallet that holds no output exports no key image")
+            val imported = wallet.importKeyImages(emptyList(), 0)
+            assertNotNull(imported, "the import of no key image answers its result")
+
+            // the freeze and the thaw of an output that the wallet does not hold name the key
+            // image, which the wallet keeps in its own cache
+            val frozen = assertFailsWith<MoneroError> { wallet.freezeOutput(hash) }
+            assertTrue(frozen.message!!.isNotEmpty(), frozen.message)
+            val thawed = assertFailsWith<MoneroError> { wallet.thawOutput(hash) }
+            assertTrue(thawed.message!!.isNotEmpty(), thawed.message)
             val calls = listOf(
                 { wallet.sync() },
                 { wallet.relayTx(hash) },
