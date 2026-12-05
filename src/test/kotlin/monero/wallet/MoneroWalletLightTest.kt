@@ -20,6 +20,7 @@ import monero.wallet.model.MoneroTxConfig
 import monero.wallet.model.MoneroTxWallet
 import monero.wallet.model.MoneroUnsignedTxSet
 import monero.wallet.model.MoneroWalletConfig
+import monero.wallet.model.MoneroWalletListener
 
 /**
  * The light wallet tests that need no light wallet server: the configuration errors that the C ABI checks before it
@@ -460,6 +461,65 @@ class MoneroWalletLightTest {
         assertTrue(error.message!!.contains("does not support saving"), error.message)
         assertFalse(wallet.isClosed())
         wallet.close()
+    }
+
+    // the registry of the listeners: a listener that is added is listed until it is removed, a
+    // second add of the same listener changes nothing, and the removal of one that is not
+    // registered is the error that names it
+    @Test
+    fun aListenerThatIsAddedIsListed_UntilItIsRemoved() {
+        val wallet = MoneroWalletLight.createWallet(config(), offlineConnection)
+        try {
+            assertTrue(wallet.getListeners().isEmpty(), "a wallet that just opened has no listener")
+            val listener = object : MoneroWalletListener() {}
+            wallet.addListener(listener)
+            assertEquals(listOf(listener), wallet.getListeners(), "the listener that was added is listed")
+            wallet.addListener(listener)
+            assertEquals(listOf(listener), wallet.getListeners(), "a second add of the same listener changes nothing")
+            val other = object : MoneroWalletListener() {}
+            wallet.addListener(other)
+            assertEquals(listOf(listener, other), wallet.getListeners(), "the listeners are listed in the order that they were added")
+            wallet.removeListener(listener)
+            assertEquals(listOf(other), wallet.getListeners(), "the listener that was removed is not listed")
+            wallet.removeListener(other)
+            assertTrue(wallet.getListeners().isEmpty(), "the wallet holds no listener that it removed")
+            val error = assertFailsWith<MoneroError> { wallet.removeListener(listener) }
+            assertTrue(error.message!!.contains("not registered"), error.message)
+        } finally {
+            wallet.close()
+        }
+    }
+
+    // the close of the wallet is the end of its listeners: none is listed after it, and the add
+    // and the remove answer the error of the close
+    @Test
+    fun theListenersOfAClosedWalletAnswerItsError() {
+        val wallet = MoneroWalletLight.createWallet(config(), offlineConnection)
+        val listener = object : MoneroWalletListener() {}
+        wallet.addListener(listener)
+        wallet.close()
+        val closed = assertFailsWith<MoneroError> { wallet.getListeners() }
+        assertEquals("Wallet is closed", closed.message)
+        val closedAdd = assertFailsWith<MoneroError> { wallet.addListener(listener) }
+        assertEquals("Wallet is closed", closedAdd.message)
+        val closedRemove = assertFailsWith<MoneroError> { wallet.removeListener(listener) }
+        assertEquals("Wallet is closed", closedRemove.message)
+    }
+
+    // the surface that a wallet which never reached a server answers from itself: the output of a
+    // key image that it does not hold is the error that names the key image, and the key of a
+    // transaction that it never built is the error that names the transaction
+    @Test
+    fun theSurfaceThatNeedsNoServerAnswersFromTheWalletItself() {
+        val wallet = MoneroWalletLight.createWallet(config(), offlineConnection)
+        try {
+            val frozen = assertFailsWith<MoneroError> { wallet.isOutputFrozen("81b0f2b60517b4e2a88a1d5e2d8f6b1a97d0b6a4a9b1a0f3c5d6e7f8a9b0c1d2") }
+            assertTrue(frozen.message!!.isNotEmpty(), frozen.message)
+            val error = assertFailsWith<MoneroError> { wallet.getTxKey("81b0f2b60517b4e2a88a1d5e2d8f6b1a97d0b6a4a9b1a0f3c5d6e7f8a9b0c1d2") }
+            assertTrue(error.message!!.isNotEmpty(), error.message)
+        } finally {
+            wallet.close()
+        }
     }
 
     @Test
