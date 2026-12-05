@@ -519,11 +519,21 @@ class MoneroWalletLightTest {
             assertEquals(1L, wallet.getHeight())
             assertEquals(BigInteger.ZERO, wallet.getBalance())
             assertEquals(emptyList<monero.wallet.model.MoneroTxWallet>(), wallet.getTxs(null))
+            val hash = "81b0f2b60517b4e2a88a1d5e2d8f6b1a97d0b6a4a9b1a0f3c5d6e7f8a9b0c1d2"
+            val sweepConfig = monero.wallet.model.MoneroTxConfig().apply { accountIndex = 0; address = wallet.getPrimaryAddress() }
+            // the export of the key images is the wallet's own too: the export of a wallet that
+            // holds no output is empty, while the check of a key names the transaction that the
+            // wallet never built, which a light wallet checks against the raw tx of one it built
+            // itself
+            val exported = wallet.exportKeyImages(true)
+            assertTrue(exported.keyImages == null || exported.keyImages!!.isEmpty(), "a wallet that holds no output exports no key image")
             val calls = listOf(
                 { wallet.sync() },
-                { wallet.relayTx("81b0f2b60517b4e2a88a1d5e2d8f6b1a97d0b6a4a9b1a0f3c5d6e7f8a9b0c1d2") },
-                { wallet.describeUnsignedTxSet("81b0f2b60517b4e2a88a1d5e2d8f6b1a97d0b6a4a9b1a0f3c5d6e7f8a9b0c1d2") },
-                { wallet.submitTxs("81b0f2b60517b4e2a88a1d5e2d8f6b1a97d0b6a4a9b1a0f3c5d6e7f8a9b0c1d2") }
+                { wallet.relayTx(hash) },
+                { wallet.describeUnsignedTxSet(hash) },
+                { wallet.submitTxs(hash) },
+                { wallet.sweepUnlocked(sweepConfig) },
+                { wallet.checkTxKey(hash, hash, wallet.getPrimaryAddress()) }
             )
             for (call in calls) {
                 val thrown = kotlin.runCatching(call).exceptionOrNull()
