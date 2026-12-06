@@ -723,9 +723,12 @@ interface MoneroWallet {
      * Sign unsigned transactions from a view-only wallet.
      *
      * @param unsignedTxHex is unsigned tx hex from when the transactions were created
+     * @param expectedCommitment is the unsignedCommitment that describeTxSet() answered for the same
+     * set, and the sign fails if the set does not match it: a hex that was swapped or rewritten
+     * after its describe is refused here
      * @return the tx set with the signed transactions and their hex
      */
-    fun signTxs(unsignedTxHex: String): MoneroTxSet
+    fun signTxs(unsignedTxHex: String, expectedCommitment: String): MoneroTxSet
 
     /**
      * Submit signed transactions from a view-only wallet.

@@ -4,7 +4,7 @@ The calls of monero-kotlin are blocking. The call itself is made by [monero-c](h
 
 ## One thread for each handle
 
-A daemon ([MoneroDaemonRpc](../src/main/kotlin/monero/daemon/MoneroDaemonRpc.kt)) and a wallet ([MoneroWalletFull](../src/main/kotlin/monero/wallet/MoneroWalletFull.kt), [MoneroWalletKeys](../src/main/kotlin/monero/wallet/MoneroWalletKeys.kt) and [MoneroWalletRpc](../src/main/kotlin/monero/wallet/MoneroWalletRpc.kt)) each hold a native handle and a thread of their own, the worker. A call runs on the worker, one after the other, and the thread that made it waits for the result. So a call does not depend on the thread that makes it: any thread can call a wallet, and the calls are in a queue.
+A daemon ([MoneroDaemonRpc](../src/main/kotlin/monero/daemon/MoneroDaemonRpc.kt)) and a wallet ([MoneroWalletFull](../src/main/kotlin/monero/wallet/MoneroWalletFull.kt), [MoneroWalletKeys](../src/main/kotlin/monero/wallet/MoneroWalletKeys.kt), [MoneroWalletLight](../src/main/kotlin/monero/wallet/MoneroWalletLight.kt) and [MoneroWalletRpc](../src/main/kotlin/monero/wallet/MoneroWalletRpc.kt)) each hold a native handle and a thread of their own, the worker. A call runs on the worker, one after the other, and the thread that made it waits for the result. So a call does not depend on the thread that makes it: any thread can call a wallet, and the calls are in a queue.
 
 ```kotlin
 // two threads can use the same wallet: the calls run one after the other
@@ -45,6 +45,12 @@ MoneroWalletFull.createWallet(config).use { wallet ->
 * Every call of a closed wallet fails with `Wallet is closed`, and of a closed daemon with `The daemon is closed`. Closing again does nothing.
 * Closing a [MoneroWalletRpc](../src/main/kotlin/monero/wallet/MoneroWalletRpc.kt) closes its wallet on the server. A server that has no wallet open has nothing to close, and that is not an error.
 * Closing a daemon releases the threads that wait for a block header, with an error.
+
+### The light wallet
+
+[MoneroWalletLight](../src/main/kotlin/monero/wallet/MoneroWalletLight.kt) scans its keys through a monero-lws server instead of a daemon, and it lives in memory: closing it with a save is an error and the wallet stays open. Its close waits behind the calls that are in flight like any wallet's, and the wait is not interruptible, but a sync that is running has no way out: `requestShutdown()` asks the C ABI of monero-c to stop the wallet, which supports it for full wallets alone. A close that waits out a sync on a server that does not answer waits as long as the sync does. Set the `timeoutMs` of the connection that the wallet was made with to bound how long a call, and the close behind it, can wait.
+
+It serves listeners, which are notified on a thread of their own, one notification after the other, as the [Listeners](#listeners) section describes. A notification that does not return holds the next ones, and the close of the wallet. A listener that throws is skipped for that notification. A sync waits until the listeners have been notified of all of it before it returns.
 
 ## Listeners
 

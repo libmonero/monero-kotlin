@@ -4,7 +4,9 @@ name: Build
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, wallet-light ]
+    tags:
+      - 'v*'
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -48,7 +50,17 @@ jobs:
           cache: gradle
 
       - name: Build
-        run: ./gradlew assemble unitTests --console=plain
+        run: |
+          # a build that resolves its dependencies can fail on a rate limit of the repository that serves them,
+          # which a later attempt passes: the network of the runner is the flake, not the build
+          for attempt in 1 2 3; do
+            if ./gradlew assemble unitTests --console=plain; then
+              exit 0
+            fi
+            echo "the build failed on attempt $attempt of 3"
+            [ "$attempt" = 3 ] || sleep 60
+          done
+          exit 1
 
       # the tests and the files they need, which unit-tests.yml runs on every platform without building them again
       - name: Upload the unit tests

@@ -23,6 +23,7 @@ A Kotlin library for creating Monero applications using RPC and a C ABI to [mone
 * Supports a daemon RPC client.
 * Supports a keys-only wallet, and a full wallet with its files, sync, transactions and multisig.
 * Supports a wallet RPC client for the wallets of a monero-wallet-rpc server.
+* Supports a light wallet on a monero-lws server, which scans the chain for it.
 * Daemon implementations are interchangeable by conforming to a [common interface](src/main/kotlin/monero/daemon/MoneroDaemon.kt).
 * Uses a clearly defined [data model and API specification](https://github.com/libmonero/monero-kotlin/blob/main/docs/monero-spec.pdf) intended to be intuitive and robust.
 * Fetch and process binary data from the daemon (e.g. raw blocks).
@@ -147,6 +148,34 @@ MoneroWalletRpc("http://localhost:28084", "rpc_user", "abc123").use { wallet ->
 MoneroWalletRpc("http://localhost:28084", "rpc_user", "abc123").use { wallet ->
     wallet.openWallet("mywallet", "abctesting123")
 }
+```
+
+A light wallet keeps no chain and no files: a light wallet server scans the chain for its address and answers its questions, so it needs no scan of its own. It is made from a seed, from keys, or at random, and it lives in memory: there is nothing to save, and closing it throws it away. The server holds the private view key of the account, so it reads its whole history: it is trusted with more than a remote node, which is why it is self-hosted.
+
+```kotlin
+// create a light wallet on a monero-lws server
+val config = MoneroWalletConfig()
+config.networkType = MoneroNetworkType.MAINNET
+config.seed = seed
+val connection = MoneroRpcConnection("http://localhost:8443")
+
+MoneroWalletLight.createWallet(config, connection).use { wallet ->
+    wallet.sync()
+    val balance = wallet.getBalance()              // atomic units
+    val address = wallet.getPrimaryAddress()
+}
+
+// open it again: the server knows the address
+MoneroWalletLight.openWallet(config, connection).use { wallet ->
+    wallet.sync()
+    val unrefined = wallet.getUnrefinedSpendCount()   // spends the last sync could not verify
+}
+```
+
+A monero-lws server to try it against is the compose of the integration tests, which stands one up behind a regtest node (its header says the node starts first on a slow host):
+
+```
+docker compose -f src/test/integration/docker-compose.yml up -d
 ```
 
 ## Documentation

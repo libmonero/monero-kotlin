@@ -90,6 +90,41 @@ val requireMoneroC by tasks.registering {
         if (libraries.isEmpty()) {
             throw GradleException("$moneroCNative has no <abi>/libmonero_c.so (or jni/<abi>/libmonero_c.so in an archive)")
         }
+
+        // the light wallet of the sources needs the light functions of the c abi, which a library of a monero-c
+        // without them does not have: an AAR of it loads and dies on the phone with an UnsatisfiedLinkError. The
+        // exported names live in the dynamic symbol table, whose strings are in the file (ISO_8859_1 keeps the
+        // bytes one to one)
+        val lightFunctions = listOf(
+            "monero_wallet_light_create", "monero_wallet_light_open",
+            "monero_wallet_light_wallet_exists", "monero_wallet_light_get_unrefined_spend_count"
+        )
+        for (library in libraries) {
+            // the names are in the strings of the file, which ISO_8859_1 reads one byte to one char. The file is
+            // scanned in chunks with an overlap, since an unstripped build is hundreds of megabytes
+            val missing = lightFunctions.toMutableSet()
+            library.inputStream().use { input ->
+                val chunk = ByteArray(1 shl 20)
+                var carry = ByteArray(0)
+                while (missing.isNotEmpty()) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    val window = ByteArray(carry.size + n)
+                    carry.copyInto(window)
+                    chunk.copyInto(window, carry.size, 0, n)
+                    val text = String(window, Charsets.ISO_8859_1)
+                    missing.removeAll { function -> text.indexOf(function) >= 0 }
+                    carry = window.copyOfRange(maxOf(0, window.size - 64), window.size)
+                }
+            }
+            if (missing.isNotEmpty()) {
+                throw GradleException(
+                    "$library has no light wallet functions (${missing.joinToString()}): the library needs a " +
+                        "monero-c with the light wallet surface of the c abi, which the releases of the light wallet " +
+                        "line of monero-c carry"
+                )
+            }
+        }
     }
 }
 
@@ -115,7 +150,13 @@ val stageMoneroC by tasks.registering(Sync::class) {
     // and, at offset 18, the machine; the exported names are in the strings of the file, which ISO_8859_1 reads one byte to one char
     doLast {
         val machines = mapOf("arm64-v8a" to 0xB7, "x86_64" to 0x3E)
-        for (abi in destinationDir.listFiles { file -> file.isDirectory }.orEmpty()) {
+        val abis = destinationDir.listFiles { file -> file.isDirectory }.orEmpty()
+        // the path of the native library is read at configuration time to pick the source of the Sync, so a folder that an
+        // archive replaces before the task runs stages nothing and this loop below would have nothing to check
+        if (abis.isEmpty()) {
+            throw GradleException("monero-c staged no ${machines.keys.joinToString()} library in ${destinationDir}")
+        }
+        for (abi in abis) {
             val machine = machines[abi.name]
                 ?: throw GradleException("monero-c is built for ${machines.keys.joinToString()}, and ${abi.name} is none of them")
             val library = File(abi, "libmonero_c.so")

@@ -11,7 +11,8 @@ on:
       - 'LICENSE'
       - 'donate.png'
   push:
-    branches: [main]
+    branches: [main, wallet-light]
+    tags: ['v*']
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -142,12 +143,25 @@ jobs:
         run: >
           java ${{ matrix.agent }} -cp "unit-tests/lib/*" org.junit.platform.console.ConsoleLauncher execute
           --disable-banner --details=summary
+          --fail-if-no-tests
           --exclude-tag integration
           --class-path unit-tests/classes/main
           --class-path unit-tests/classes/test
           --class-path unit-tests/resources/test
           --scan-class-path unit-tests/classes/test
           --reports-dir test-results
+
+      # a fixture or a library that is missing skips the tests that need it, which the launcher answers with a
+      # green run: the reason of a skip names it, and a run that skipped on one is red here
+      - name: Fail when a missing fixture or library skipped the tests
+        if: always()
+        run: |
+          skipped=$(grep -h '<skipped' test-results/TEST-*.xml | grep -E 'monero-c did not load|has no light wallet|no monerod at|no monero-wallet-rpc at|went away|no monero-lws at' || true)
+          if [ -n "$skipped" ]; then
+            echo "::error::the run skipped tests on a fixture or a library that is missing"
+            echo "$skipped" | head -20
+            exit 1
+          fi
 
       - name: Upload the results
         if: always()

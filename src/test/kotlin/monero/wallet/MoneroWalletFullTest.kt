@@ -231,6 +231,16 @@ class MoneroWalletFullTest : BaseMoneroWalletTest() {
         assertEquals("Invalid mnemonic", error.message)
     }
 
+    // the c reads the height as an unsigned number, which a negative one is not
+    @Test
+    fun testCreateWalletFromSeedWithANegativeRestoreHeightIsAnError() {
+        val config = config(walletPath())
+        config.seed = seed
+        config.restoreHeight = -1
+        val error = assertFailsWith<MoneroError> { MoneroWalletFull.createWalletFromSeed(config) }
+        assertEquals("Wallet restore height cannot be negative: -1", error.message)
+    }
+
     @Test
     fun testCreateWalletFromSeedWithoutASeedIsAnError() {
         val error = assertFailsWith<MoneroError> { MoneroWalletFull.createWalletFromSeed(config(walletPath())) }
@@ -845,7 +855,7 @@ class MoneroWalletFullTest : BaseMoneroWalletTest() {
     @Test
     fun testSignDescribeAndSubmitTxsOfWhatIsNotTheHexOfTxsAreAnError() {
         testWallet().use { wallet ->
-            assertFailsWith<MoneroError> { wallet.signTxs("this is not the hex of transactions") }
+            assertFailsWith<MoneroError> { wallet.signTxs("this is not the hex of transactions", "") }
             assertFailsWith<MoneroError> { wallet.describeUnsignedTxSet("this is not the hex of transactions") }
             assertFailsWith<MoneroError> { wallet.describeMultisigTxSet("this is not the hex of transactions") }
             assertFailsWith<MoneroError> { wallet.describeTxSet(MoneroTxSet()) }
@@ -862,7 +872,7 @@ class MoneroWalletFullTest : BaseMoneroWalletTest() {
         assertFailsWith<MoneroError> { wallet.relayTxs(listOf("")) }
         assertFailsWith<MoneroError> { wallet.relayTxs(listOf(MoneroTxWallet())) }
         assertFailsWith<MoneroError> { wallet.describeTxSet(MoneroTxSet()) }
-        assertFailsWith<MoneroError> { wallet.signTxs("") }
+        assertFailsWith<MoneroError> { wallet.signTxs("", "") }
         assertFailsWith<MoneroError> { wallet.submitTxs("") }
     }
 

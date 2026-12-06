@@ -47,9 +47,8 @@ A server has one open wallet, so the first one holds the wallet that the tests s
 | `MONERO_C_TEST_WALLET_RPC_URI` | the URI of the first wallet RPC server |
 | `MONERO_C_TEST_WALLET_RPC_USERNAME` | the username of the wallet RPC servers |
 | `MONERO_C_TEST_WALLET_RPC_PASSWORD` | the password of the wallet RPC servers |
-| `MONERO_TAG` | the tag of the images of the containers |
 
-The images are `ghcr.io/libmonero/monero-daemon-rpc` and `ghcr.io/libmonero/monero-wallet-rpc`. The nodes have a difficulty of 1, since the tests mine hundreds of blocks with `generateblocks`.
+The images are `ghcr.io/libmonero/monero-daemon-rpc` and `ghcr.io/libmonero/monero-wallet-rpc`, which the compose pins by digest: a move to another build of them changes the digests of `src/test/docker/docker-compose.yml`, which its header names. The nodes have a difficulty of 1, since the tests mine hundreds of blocks with `generateblocks`.
 
 ## Logs
 
@@ -63,6 +62,18 @@ The tests log what they run, the way the tests of monero-python do: to the conso
 
 Gradle shows the console log of each test with its result, and the console launcher of the CI shows it too, with the files in the results that it uploads.
 
+## Light wallet tests
+
+The light wallet tests need monero-c with the light wallet surface and a regtest node with a monero-lws server, which is the [docker-compose.yml](../src/test/integration/docker-compose.yml) of the integration tests:
+
+```sh
+docker compose -f src/test/integration/docker-compose.yml up -d
+MONERO_C_LIBRARY=/path/to/monero-kotlin/external/monero-c/build/libmonero_c.so ./gradlew integrationTest --rerun
+docker compose -f src/test/integration/docker-compose.yml down -v
+```
+
+The node is expected at `http://127.0.0.1:18081`: set the environment variable `MONERO_C_TEST_DAEMON_URI` for another one. The monero-lws server is expected at `http://127.0.0.1:8443`: set the environment variable `MONERO_KOTLIN_TEST_LWS_URI` for another one. The light wallet tests need a monero-c with the light wallet surface, which the submodule of this branch carries: they skip with a message when the library has none.
+
 ## Coverage
 
 ```sh
@@ -70,6 +81,14 @@ Gradle shows the console log of each test with its result, and the console launc
 ```
 
 The report is in `build/reports/jacoco/test`: `html/index.html`, and `jacocoTestReport.xml`, which is the one that Codacy reads.
+
+## The local run of the ci
+
+```sh
+bin/run_local_ci.sh
+```
+
+Starts the light rig with its health wait, which a daemon that just opened its chain needs, and runs the unit suite, the light family, and the coverage of the unit suite: the verification that the ci runs, met before a change pushes. The classes that need the wallet rpc servers of the other rig stay out, since those servers fail a run of this rig and not skip it, and their compose owns the port of the node. `KEEP_RIG=1` keeps the rig running after the suites, which a following run reuses.
 
 ## Running the tests without building
 

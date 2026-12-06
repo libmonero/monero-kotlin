@@ -1,7 +1,8 @@
 name: Codacy Coverage Reporter
 
 # Unit tests and Integration tests each upload the coverage of their tests, and Codacy merges the reports that it gets with one command: a line that
-# both cover counts once. The two end at different times, so the end of each one starts this, and the one that finds the other ended sends both
+# any of them covers counts once. The integration run carries two reports, the one of its main job and the one of the light wallet job, and the runs
+# end at different times, so the end of each one starts this, and the one that finds the others ended sends all
 on:
   workflow_run:
     workflows:
@@ -50,6 +51,7 @@ jobs:
             # the artifacts of a run that was cancelled or that has no coverage are not there to download
             if [ "$conclusion" = cancelled ]; then id=""; fi
             echo "${workflow%-tests}-run-id=$id" >> "$GITHUB_OUTPUT"
+            echo "${workflow%-tests}-conclusion=$conclusion" >> "$GITHUB_OUTPUT"
           done
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
           if [ "$ready" = false ]; then echo "::notice::The other tests have not ended: their end sends the coverage"; fi
@@ -76,6 +78,19 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ steps.runs.outputs.integration-run-id }}
 
+      # the light wallet surface is covered only by the light integration tests, which run in their own job of the
+      # run of the integration tests and carry their own report
+      - name: Download the coverage of the light integration tests
+        id: light
+        if: steps.runs.outputs.ready == 'true' && steps.runs.outputs.integration-run-id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: light-coverage-reports
+          path: coverage-reports/light
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.runs.outputs.integration-run-id }}
+
       # the report of JaCoCo has the paths of the classes, e.g. monero/daemon/MoneroDaemonRpc.kt, and the sources are in src/main/kotlin/. The
       # reports that there are go in one command, so that Codacy merges them: with only one of them the coverage is lower, and the notice says it
       - name: Report Kotlin coverage
@@ -83,20 +98,36 @@ jobs:
         shell: bash
         env:
           CODACY_PROJECT_TOKEN: ${{ secrets.CODACY_PROJECT_TOKEN }}
+          UNIT_CONCLUSION: ${{ steps.runs.outputs.unit-conclusion }}
+          INTEGRATION_CONCLUSION: ${{ steps.runs.outputs.integration-conclusion }}
         run: |
           if [ -z "$CODACY_PROJECT_TOKEN" ]; then
             echo "::notice::No CODACY_PROJECT_TOKEN secret, the coverage is not reported"
             exit 0
           fi
+          # a run that failed wrote the coverage of the tests that ran before its failure, which is not the
+          # coverage of the commit: the report of a run that passed is the one that counts, and the report of
+          # the light tests trusts the run of the integration tests, which is the run that carries it
           reports=()
-          for kind in unit integration; do
-            if [ -f "coverage-reports/$kind/jacocoTestReport.xml" ]; then
-              reports+=(-r "coverage-reports/$kind/jacocoTestReport.xml")
-            else
+          for kind in unit integration light; do
+            if [ ! -f "coverage-reports/$kind/jacocoTestReport.xml" ]; then
               echo "::warning::No coverage report of the $kind tests"
+              continue
+            fi
+            if [ "$kind" = unit ]; then conclusion="$UNIT_CONCLUSION"; else conclusion="$INTEGRATION_CONCLUSION"; fi
+            if [ "$conclusion" = success ]; then
+              reports+=(-r "coverage-reports/$kind/jacocoTestReport.xml")
             fi
           done
-          if [ ${#reports[@]} -eq 0 ]; then echo "::warning::No coverage report to send"; exit 0; fi
+          if [ ${#reports[@]} -eq 0 ]; then
+            # no run of this commit passed: the reports that are there say more than no report at all, and
+            # the warning names what they are
+            for kind in unit integration light; do
+              if [ -f "coverage-reports/$kind/jacocoTestReport.xml" ]; then reports+=(-r "coverage-reports/$kind/jacocoTestReport.xml"); fi
+            done
+            if [ ${#reports[@]} -eq 0 ]; then echo "::warning::No coverage report to send"; exit 0; fi
+            echo "::warning::No test run of this commit passed: the coverage sends the partial reports that there are"
+          fi
           curl -fsSL -o codacy-coverage-reporter "https://artifacts.codacy.com/bin/codacy-coverage-reporter/$CODACY_REPORTER_VERSION/codacy-coverage-reporter-linux"
           echo "$CODACY_REPORTER_SHA512  codacy-coverage-reporter" | sha512sum -c -
           chmod +x codacy-coverage-reporter

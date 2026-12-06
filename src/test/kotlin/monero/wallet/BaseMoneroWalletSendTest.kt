@@ -288,12 +288,23 @@ abstract class BaseMoneroWalletSendTest {
                 viewOnly.importKeyImages(offline.exportKeyImages().keyImages!!)
                 assertEquals(balance, viewOnly.getBalance())
 
-                // the view-only wallet creates a transaction that it can not sign
+                // the view-only wallet creates a transaction that it can not sign, and the set of it is
+                // described for its commitment, which the sign of the offline wallet checks: the wallet
+                // that only reads describes its own set when its surface serves the describe, and a wallet
+                // of monero-wallet-rpc has a server that refuses it for the watch-only, so the wallet
+                // that signs describes instead - both hold the same view key, which the commitment is
+                // taken with. the wallets of monero-wallet-rpc sign through their server, which has no
+                // concept of a commitment, so their sign reads it and does not check it
                 val unsigned = viewOnly.createTx(txConfig(address, xmr * BigInteger.valueOf(3)))
                 val unsignedHex = assertNotNull(unsigned.txSet?.unsignedTxHex)
+                val unsignedCommitment = if (viewOnly is MoneroWalletFull) {
+                    assertNotNull(viewOnly.describeUnsignedTxSet(unsignedHex).unsignedCommitment)
+                } else {
+                    ""
+                }
 
                 // the offline wallet signs it, and describes it
-                val signed = offline.signTxs(unsignedHex)
+                val signed = offline.signTxs(unsignedHex, unsignedCommitment)
                 assertTrue(signed.signedTxHex!!.isNotEmpty())
                 assertEquals(1, signed.txs!!.size)
                 assertTrue(signed.txs!![0].hash!!.matches(Regex("[0-9a-f]{64}")))
@@ -321,7 +332,7 @@ abstract class BaseMoneroWalletSendTest {
     @Test
     fun testSignDescribeAndSubmitWhatIsNotTransactions() {
         fundedWallet().use { wallet ->
-            assertFailsWith<MoneroError> { wallet.signTxs("not the hex of transactions") }
+            assertFailsWith<MoneroError> { wallet.signTxs("not the hex of transactions", "") }
             assertFailsWith<MoneroError> { wallet.describeUnsignedTxSet("not the hex of transactions") }
             assertFailsWith<MoneroError> { wallet.describeMultisigTxSet("not the hex of transactions") }
             assertFailsWith<MoneroError> { wallet.submitTxs("not the hex of transactions") }

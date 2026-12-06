@@ -26,18 +26,41 @@ import monero.internal.MoneroNative
  * It can be used by several threads. [close] waits for the calls that are running.
  */
 open class MoneroRpcConnection : AutoCloseable {
+
+    // the configuration is read as one snapshot under the lock that its setters take, so a call that
+    // makes a handle of it cannot see the fields of a change that is half made. A caller that changes
+    // several fields one after the other has them read one after the other: [setCredentials] changes
+    // the two that it owns as one change, and a caller that changes the rest together makes a new
+    // connection of them
+    @field:JsonIgnore
+    private val configurationLock = Any()
     var uri: String? = null
+        set(value) { synchronized(configurationLock) { field = value } }
     var username: String? = null
+        set(value) { synchronized(configurationLock) { field = value } }
     var password: String? = null
+        set(value) { synchronized(configurationLock) { field = value } }
     var proxyUri: String? = null
+        set(value) { synchronized(configurationLock) { field = value } }
     var zmqUri: String? = null
+        set(value) { synchronized(configurationLock) { field = value } }
     // priority of the connection compared to the others, where 1 is the highest, then 2, and so on, and 0 is the lowest
     var priority: Int? = null
+        set(value) { synchronized(configurationLock) { field = value } }
     var timeoutMs: Long? = null
+        set(value) { synchronized(configurationLock) { field = value } }
     // what the last call of checkConnection found out
+    // the state triple is written under the handle lock and read by the serialize of a handle being
+    // made under the configuration lock, so each field is volatile: no torn read of a state another
+    // thread is writing mid-triple
+    @Volatile
     var responseTime: Long? = null
+    @Volatile
     var sslVerify: Boolean? = null
+        set(value) { synchronized(configurationLock) { field = value } }
+    @Volatile
     var isOnline: Boolean? = null
+    @Volatile
     var isAuthenticated: Boolean? = null
 
     // the fields below are not part of the model: they are not written to JSON, and are not copied
@@ -260,15 +283,25 @@ open class MoneroRpcConnection : AutoCloseable {
     }
 
     // the handle for the current configuration is made under the write lock, and used under the read lock, so the calls
-    // of several threads run together and close() waits for them
+    // of several threads run together and close() waits for them. The call runs under the read lock on the way that
+    // makes the handle too: a call that a server keeps for the whole of its timeout does not hold the write lock and
+    // every call of every other thread behind it, which is the one slow answer that the connection is remembered by
     private fun <T> withHandle(call: (MoneroC, Pointer) -> T): T {
         val lib = MoneroNative.lib
         handleLock.read {
             val h = handle
             if (h != null && handleConfiguration == configuration()) return call(lib, h)
         }
-        handleLock.write {
-            return call(lib, ensureHandle(lib))
+        var attempts = 0
+        while (true) {
+            handleLock.write { ensureHandle(lib) }
+            handleLock.read {
+                val h = handle
+                if (h != null && handleConfiguration == configuration()) return call(lib, h)
+            }
+            // the configuration changed again while the handle was made, which only a caller that changes it with
+            // every call does: after a few of those, run the call the way that cannot miss, under the write lock
+            if (++attempts >= 3) return handleLock.write { call(lib, ensureHandle(lib)) }
         }
     }
 
@@ -287,7 +320,9 @@ open class MoneroRpcConnection : AutoCloseable {
             responseTime = null
         }
         val out = PointerByReference()
-        MoneroNative.ok(lib.monero_rpc_connection_create(MoneroJson.serialize(this), out))
+        // the json of the connection reads the same fields as the snapshot, which it takes under the same lock
+        val serialized = synchronized(configurationLock) { MoneroJson.serialize(this) }
+        MoneroNative.ok(lib.monero_rpc_connection_create(serialized, out))
         handle = out.value
         handleConfiguration = configuration
         return out.value
@@ -306,7 +341,11 @@ open class MoneroRpcConnection : AutoCloseable {
         responseTime = state.responseTime
     }
 
-    private fun configuration() = Configuration(uri, username, password, proxyUri, zmqUri, priority, timeoutMs, sslVerify)
+    private fun configuration(): Configuration {
+        synchronized(configurationLock) {
+            return Configuration(uri, username, password, proxyUri, zmqUri, priority, timeoutMs, sslVerify)
+        }
+    }
 
     // a number from 0 to 4294967295 is written to the 32 bits that the C function reads
     private fun timeout(timeoutMs: Long?): IntByReference? {

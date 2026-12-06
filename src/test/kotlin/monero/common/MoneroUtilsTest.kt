@@ -76,6 +76,14 @@ class MoneroUtilsTest {
         assertEquals(paymentId, integratedAddress.paymentId)
         assertEquals(106, integratedAddress.integratedAddress!!.length)
 
+        // get integrated address with the payment id omitted, which generates one
+        integratedAddress = MoneroUtils.getIntegratedAddress(networkType, primaryAddress)
+        val generatedPaymentId = requireNotNull(integratedAddress.paymentId)
+        val generatedIntegratedAddress = requireNotNull(integratedAddress.integratedAddress)
+        assertEquals(primaryAddress, integratedAddress.standardAddress)
+        assertEquals(16, generatedPaymentId.length)
+        assertEquals(106, generatedIntegratedAddress.length)
+
         // get integrated address with invalid payment id
         val e = assertFailsWith<MoneroError> { MoneroUtils.getIntegratedAddress(networkType, primaryAddress, "123") }
         assertEquals("Invalid payment id", e.message)
@@ -480,6 +488,21 @@ class MoneroUtilsTest {
         assertEquals(2.79672618, MoneroUtils.atomicUnitsToXmr(BigInteger.valueOf(2796726180000L)))
     }
 
+    // atomicUnitsToXmr() reads its amount as an unsigned 64-bit number, which a negative one is not
+    @Test
+    fun testAtomicUnitsToXmrNegativeAmount() {
+        val e = assertFailsWith<MoneroError> { MoneroUtils.atomicUnitsToXmr(BigInteger.valueOf(-1)) }
+        assertEquals("The amount in atomic units is not an unsigned 64-bit number: -1", e.message)
+    }
+
+    // atomicUnitsToXmr() reads its amount as an unsigned 64-bit number, which 2^64 and above is not
+    @Test
+    fun testAtomicUnitsToXmrAmountTooBig() {
+        val tooBig = BigInteger.TWO.pow(64)
+        val e = assertFailsWith<MoneroError> { MoneroUtils.atomicUnitsToXmr(tooBig) }
+        assertEquals("The amount in atomic units is not an unsigned 64-bit number: $tooBig", e.message)
+    }
+
     // xmrToAtomicUnits(0.0) and negative zero are valid, not errors
     @Test
     fun testXmrToAtomicUnitsZero() {
@@ -571,6 +594,15 @@ class MoneroUtilsTest {
         val paymentUri = MoneroUtils.getPaymentUri(txConfig)
         val query = "tx_amount=0.250000000000&recipient_name=John%20Doe&tx_description=My%20transfer%20to%20wallet"
         assertEquals("monero:$address?$query", paymentUri)
+    }
+
+    // a fee that is not an unsigned 64-bit number is refused before the c reads the configuration
+    @Test
+    fun testGetPaymentUriNegativeFee() {
+        val txConfig = buildPaymentUriConfig(config.mainnet.primaryAddress1)
+        txConfig.fee = BigInteger.valueOf(-1)
+        val e = assertFailsWith<MoneroError> { MoneroUtils.getPaymentUri(txConfig) }
+        assertEquals("The amount in atomic units is not an unsigned 64-bit number: -1", e.message)
     }
 
     // Test invalid payment uri address network type

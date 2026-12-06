@@ -40,8 +40,11 @@ internal object MoneroNative {
      * The latest minor version of the C ABI that this code was written for.
      */
     const val ABI_MAJOR = 0
-    const val ABI_MINOR = 4
-    internal val SUPPORTED_ABI_MINORS = setOf(3, ABI_MINOR)
+    const val ABI_MINOR = 5
+
+    // the sign of a described set takes a fourth argument that the older minors read as their output
+    // pointer, so a library of those minors is refused instead of loaded
+    internal val SUPPORTED_ABI_MINORS = setOf(ABI_MINOR)
 
     // MONERO_ERROR_RPC of monero_error_code
     private const val ERROR_RPC = 4
@@ -77,18 +80,23 @@ internal object MoneroNative {
         try {
             return Native.load(path, MoneroC::class.java, mapOf(Library.OPTION_STRING_ENCODING to ENCODING, Library.OPTION_TYPE_MAPPER to BooleanTypeMapper()))
         } catch (e: UnsatisfiedLinkError) {
-            throw MoneroError("The native library monero_c is not found, or it can not be loaded. Set the system property $LIBRARY_PROPERTY or the environment variable $LIBRARY_ENVIRONMENT to its path, put it in the library path, or put the monero-native-jvm jar of monero-c in the classpath: ${e.message}", e)
+            val error = MoneroError("The native library monero_c is not found, or it can not be loaded. Set the system property $LIBRARY_PROPERTY or the environment variable $LIBRARY_ENVIRONMENT to its path, put it in the library path, or put the monero-native-jvm jar of monero-c in the classpath: ${e.message}", e)
+            bundleFailure?.let { error.addSuppressed(it) }
+            throw error
         }
     }
 
     // the library of the monero-native-jvm jar, if it is in the classpath, copied with the libusb that it needs
+    private var bundleFailure: IOException? = null
     private fun bundled(): String? {
         return try {
             val loaders = listOfNotNull(MoneroNative::class.java.classLoader, Thread.currentThread().contextClassLoader)
             loaders.firstNotNullOfOrNull { NativeBundle.extract(it) }?.path
-        } catch (_: IOException) {
+        } catch (e: IOException) {
 
-            // the library is looked for where JNA looks
+            // the library is looked for where JNA looks, and the failure of the bundle rides the error of the
+            // load that fails after it
+            bundleFailure = e
             null
         }
     }
@@ -103,7 +111,7 @@ internal object MoneroNative {
             throw MoneroError("The native library monero_c is too old: it has no version of its ABI", e)
         }
         if (major.value != ABI_MAJOR || minor.value !in SUPPORTED_ABI_MINORS) {
-            throw MoneroError("The version of the ABI of monero-c is ${major.value}.${minor.value}.${patch.value}, and 0.3.x or 0.4.x is needed")
+            throw MoneroError("The version of the ABI of monero-c is ${major.value}.${minor.value}.${patch.value}, and 0.5.x is needed")
         }
     }
 
