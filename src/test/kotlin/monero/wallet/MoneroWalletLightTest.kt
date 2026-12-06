@@ -519,7 +519,7 @@ class MoneroWalletLightTest {
             // scan, and its transactions are none
             assertEquals(1L, wallet.getHeight())
             assertEquals(BigInteger.ZERO, wallet.getBalance())
-            assertEquals(emptyList<monero.wallet.model.MoneroTxWallet>(), wallet.getTxs(null))
+            assertEquals(emptyList<monero.wallet.model.MoneroTxWallet>(), wallet.getTxs())
             val hash = "81b0f2b60517b4e2a88a1d5e2d8f6b1a97d0b6a4a9b1a0f3c5d6e7f8a9b0c1d2"
             val sweepConfig = monero.wallet.model.MoneroTxConfig().apply { accountIndex = 0; address = wallet.getPrimaryAddress() }
             // the export of the key images is the wallet's own too: the export of a wallet that
@@ -572,6 +572,38 @@ class MoneroWalletLightTest {
         } finally {
             wallet.close()
         }
+    }
+
+    // the factory surface that no server answers: the exists of the c abi names an unanswered ask
+    // as a false, which its documents say, and the open of a wallet makes its handle without the
+    // server - the ask that needs the server is the sync, which names the connection it never made
+    @Test
+    fun theFactorySurfaceThatNeedsNoServer() {
+        val viewOnly = config()
+        viewOnly.primaryAddress = "49MNnnrtLzj5vsWsHya28tKFPTcYfEnEYLfCqogA6Dw1TeqvHv5uRPTgjXSyD9pSoPVae3oZe3R5xHsGeC4VapjRV2m6gGj"
+        viewOnly.privateViewKey = "6cb8586d26fc0b5526035f1e39566d6aee6ff246dfc55bb49c6c99ea2643380f"
+        assertFalse(MoneroWalletLight.walletExists(viewOnly, offlineConnection), "no server answers that it holds a wallet")
+        val opened = MoneroWalletLight.openWallet(viewOnly, offlineConnection)
+        try {
+            val notConnected = assertFailsWith<MoneroError> { opened.sync() }
+            assertTrue(notConnected.message!!.contains("not connected"), notConnected.message)
+        } finally {
+            opened.close()
+        }
+    }
+
+    // the copy of a config carries every field, which a caller that rebuilds a config from another
+    // reads: the ones the engine takes and the ones it leaves to the network
+    @Test
+    fun theCopyOfATxConfigCarriesEveryField() {
+        val config = MoneroTxConfig()
+        config.ringSize = 8
+        config.canSplit = true
+        config.sweepEachSubaddress = true
+        val copy = MoneroTxConfig(config)
+        assertEquals(8, copy.ringSize)
+        assertEquals(true, copy.canSplit)
+        assertEquals(true, copy.sweepEachSubaddress)
     }
 
     @Test
