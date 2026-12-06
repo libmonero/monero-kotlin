@@ -528,27 +528,30 @@ class MoneroWalletLightTest {
             // itself
             val exported = wallet.exportKeyImages(true)
             assertTrue(exported.keyImages == null || exported.keyImages!!.isEmpty(), "a wallet that holds no output exports no key image")
-            val imported = wallet.importKeyImages(emptyList(), 0)
-            assertNotNull(imported, "the import of no key image answers its result")
 
-            // the freeze and the thaw of an output that the wallet does not hold name the key
-            // image, which the wallet keeps in its own cache
-            val frozen = assertFailsWith<MoneroError> { wallet.freezeOutput(hash) }
-            assertTrue(frozen.message!!.isNotEmpty(), frozen.message)
-            val thawed = assertFailsWith<MoneroError> { wallet.thawOutput(hash) }
-            assertTrue(thawed.message!!.isNotEmpty(), thawed.message)
+            // the import of no key image changes nothing, which the engine answers as its zeros
+            val imported = wallet.importKeyImages(emptyList(), 0)
+            assertEquals(0L, imported.height, "the import of no key image leaves the height of the wallet")
+            assertEquals(BigInteger.ZERO, imported.spentAmount, "the import of no key image spends nothing")
+            assertEquals(BigInteger.ZERO, imported.unspentAmount, "the import of no key image leaves nothing unspent")
+
+            // the freeze and the thaw of an output that the wallet does not hold name the key image
+            // that no cache of the wallet holds
+            assertEquals("Key image not found", assertFailsWith<MoneroError> { wallet.freezeOutput(hash) }.message)
+            assertEquals("Key image not found", assertFailsWith<MoneroError> { wallet.thawOutput(hash) }.message)
             val calls = listOf(
-                { wallet.sync() },
-                { wallet.relayTx(hash) },
-                { wallet.describeUnsignedTxSet(hash) },
-                { wallet.submitTxs(hash) },
-                { wallet.sweepUnlocked(sweepConfig) },
-                { wallet.checkTxKey(hash, hash, wallet.getPrimaryAddress()) }
+                { wallet.sync() } to "Wallet is not connected to daemon",
+                { wallet.relayTx(hash) } to "Failed to parse tx metadata",
+                { wallet.describeUnsignedTxSet(hash) } to "failed to parse unsigned transfers",
+                { wallet.submitTxs(hash) } to "Failed to parse signed tx",
+                { wallet.sweepUnlocked(sweepConfig) } to "Wallet is not connected to daemon",
+                { wallet.checkTxKey(hash, hash, wallet.getPrimaryAddress()) } to "No tx is stored for this tx hash"
             )
-            for (call in calls) {
+            for ((call, expected) in calls) {
                 val thrown = kotlin.runCatching(call).exceptionOrNull()
                 assertTrue(thrown is MoneroError, "the call answered ${thrown?.javaClass?.simpleName}: $thrown")
-                assertTrue((thrown as MoneroError).message!!.isNotEmpty(), thrown.message)
+                val message = (thrown as MoneroError).message!!
+                assertTrue(message.contains(expected), "the error said \"$message\", which does not name \"$expected\"")
             }
         } finally {
             wallet.close()
@@ -563,9 +566,9 @@ class MoneroWalletLightTest {
         val wallet = MoneroWalletLight.createWallet(config(), offlineConnection)
         try {
             val frozen = assertFailsWith<MoneroError> { wallet.isOutputFrozen("81b0f2b60517b4e2a88a1d5e2d8f6b1a97d0b6a4a9b1a0f3c5d6e7f8a9b0c1d2") }
-            assertTrue(frozen.message!!.isNotEmpty(), frozen.message)
+            assertEquals("Key image not found", frozen.message)
             val error = assertFailsWith<MoneroError> { wallet.getTxKey("81b0f2b60517b4e2a88a1d5e2d8f6b1a97d0b6a4a9b1a0f3c5d6e7f8a9b0c1d2") }
-            assertTrue(error.message!!.isNotEmpty(), error.message)
+            assertEquals("No tx secret key is stored for this tx", error.message)
         } finally {
             wallet.close()
         }

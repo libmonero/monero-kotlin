@@ -101,9 +101,9 @@ interface MoneroWalletLight : AutoCloseable {
      * Synchronize the wallet with its light wallet server. The caller waits while the call runs on the
      * thread of the wallet's calls.
      *
-     * @param startHeight is the height to sync from, which the server of a light wallet reads as advice only:
-     * the scan of an account starts at the height that the account restores from, since the server holds the
-     * height that the account was imported at, and a start height below it changes nothing of the scan
+     * @param startHeight is the height to sync from, which a light wallet does not read: the scan
+     * of an account starts at the height that the account restores from, since the server holds the
+     * height that the account was imported at, and no start height above or below it moves the scan
      * @return the result of the sync
      * @throws MoneroError if the wallet is closed, it is not connected to the server, or the start height is
      * negative
@@ -157,8 +157,8 @@ interface MoneroWalletLight : AutoCloseable {
      * sweep into, and says whether to relay
      * @return the transactions that the sweep makes, with their fee and their metadata
      * @throws MoneroError if the wallet is closed, it is not connected to the server, the configuration is
-     * invalid, the wallet is view-only and the config says to relay, or the wallet has no unlocked and unfrozen
-     * money to sweep
+     * invalid, the wallet is view-only and the config says to relay, the wallet has no unlocked and unfrozen
+     * money to sweep, or the server refuses a transaction that the config says to relay
      */
     fun sweepUnlocked(config: MoneroTxConfig): List<MoneroTxWallet>
 
@@ -172,8 +172,8 @@ interface MoneroWalletLight : AutoCloseable {
      * address to sweep into, and says whether to relay
      * @return the transaction that the sweep makes, with its fee and its metadata
      * @throws MoneroError if the wallet is closed, it is not connected to the server, the configuration is
-     * invalid, the wallet is view-only and the config says to relay, or the output is spent, frozen or still
-     * locked
+     * invalid, the wallet is view-only and the config says to relay, the output is spent, frozen or still
+     * locked, or the server refuses a transaction that the config says to relay
      */
     fun sweepOutput(config: MoneroTxConfig): MoneroTxWallet
 
@@ -187,8 +187,8 @@ interface MoneroWalletLight : AutoCloseable {
      * destinations, and says whether to relay
      * @return the transactions that the config makes, with their fee and their metadata
      * @throws MoneroError if the wallet is closed, it is not connected to the server, the configuration is invalid,
-     * the wallet is view-only and the config says to relay, or the wallet has less unlocked money than the transfer
-     * and its fee need
+     * the wallet is view-only and the config says to relay, the wallet has less unlocked money than the transfer
+     * and its fee need, or the server refuses a transaction that the config says to relay
      */
     fun createTxs(config: MoneroTxConfig): List<MoneroTxWallet>
 
@@ -302,7 +302,7 @@ interface MoneroWalletLight : AutoCloseable {
      * @param offset is the index of the first key image among the outputs of the wallet
      * @return the height of the wallet, and the amounts that the key images spent and left unspent
      * @throws MoneroError if the wallet is closed, the key images are not valid, or their signatures do
-     * not pass the check of the server
+     * not pass the check of the wallet, which it makes itself over the one-time keys of the outputs
      */
     fun importKeyImages(keyImages: List<MoneroKeyImage>, offset: Long): MoneroKeyImageImportResult
 
@@ -469,14 +469,14 @@ interface MoneroWalletLight : AutoCloseable {
 
         /**
          * Read the transactions that a relay of a light wallet already sent, from the error it threw when a later one
-         * failed. A relay and a sweep throw an error that names the transactions that reached the server before the
-         * failure, which no list the call returns names: the transactions are on the network and the wallet tracks
-         * them, and the caller that rebuilds learns from this what it must not send again. The hashes are read from
-         * the text of the error, so an error that says that transactions were already relayed and whose hashes cannot
-         * be read from it is refused, since a caller that reads no hash would send again what the server took.
+         * failed. A relay, a transfer and a sweep throw an error that names the transactions that reached the server
+         * before the failure, which no list the call returns names: the transactions are on the network and the wallet
+         * tracks them, and the caller that rebuilds learns from this what it must not send again. The hashes are read
+         * from the text of the error, so an error that says that transactions were already relayed and whose hashes
+         * cannot be read from it is refused, since a caller that reads no hash would send again what the server took.
          *
-         * @param error is the error that a call of [MoneroWalletLight.relayTx], [MoneroWalletLight.submitTxs] or a
-         * sweep of a light wallet threw
+         * @param error is the error that a call of [MoneroWalletLight.relayTx], [MoneroWalletLight.submitTxs],
+         * [MoneroWalletLight.createTxs] or a sweep of a light wallet threw
          * @return the hashes of the transactions that the server took, which is empty when the error names none
          * @throws MoneroError if the error says that transactions were already relayed, and their hashes cannot be
          * read from its text

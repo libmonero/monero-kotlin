@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Tag
  * the height that the blocks of the chain hold the transactions at. The metadata of a transaction
  * that the wallet creates without relaying persists for a relay across a close and a reopen of the
  * wallet, which keeps the key of the transaction at the relay only, and a transaction that the chain
- * never held, whose relay the server refused, reads as failed in the answer of its creation while
+ * never held, whose relay the server refused, throws the refusal of the engine at its creation while
  * the history of the wallet holds no transaction of it. It needs the monero-lws of
  * src/test/integration/docker-compose.yml and the regtest node behind it, whose chain the other
  * tests of the suite mine onto as well, so every wallet is of a random seed of its own and the
@@ -144,10 +144,13 @@ class MoneroWalletLightTxsIntegrationTest {
             assertEquals(2, wallet.getTxs(MoneroTxQuery().apply { transferQuery = MoneroTransferQuery().apply { accountIndex = 0 } }).size, "both transactions have a transfer of the first account")
 
             // by the height of the block: the coinbase is at its height, and the pending transaction,
-            // which no block holds, has no height, which a query never filters out - a height is a
-            // question about the blocks, and a transaction that no block holds is at every height
+            // which no block holds, has no height, which a query from a height never filters out - a
+            // height is a question about the blocks, and a transaction that no block holds is at every
+            // height - while a query up to a height leaves it out, since no block holds it at any
+            // height that the query names as its greatest
             assertEquals(setOf(coinbaseHash, hash), wallet.getTxs(MoneroTxQuery().apply { minHeight = coinbaseHeight }).map { tx -> tx.hash }.toSet(), "the query from the height of the coinbase on holds the pending transaction, which no height filters")
             assertEquals(setOf(hash), wallet.getTxs(MoneroTxQuery().apply { minHeight = coinbaseHeight + 1000 }).map { tx -> tx.hash }.toSet(), "no transaction that a block holds is above the height of the chain, and the pending one is at every height")
+            assertEquals(listOf(coinbaseHash), wallet.getTxs(MoneroTxQuery().apply { maxHeight = coinbaseHeight }).map { tx -> tx.hash }, "the query up to the height of the coinbase leaves the pending transaction out, which no block holds")
         } finally {
             wallet.close()
         }
@@ -205,13 +208,13 @@ class MoneroWalletLightTxsIntegrationTest {
         }
     }
 
-    // a transaction that the chain never held reads as failed: the wallet builds it with a relay
-    // that the server refuses, because a second handle of the same wallet spent the only output that
-    // it builds on, which the first handle does not know since the server does not sync the pool.
-    // the answer of the creation says that the transaction is failed and not relayed, and the
-    // history of the wallet holds no transaction of it, since the chain never held it
+    // a transaction that the chain never held throws the refusal of its relay: the wallet builds it
+    // with a relay that the server refuses, because a second handle of the same wallet spent the only
+    // output that it builds on, which the first handle does not know since the server does not sync
+    // the pool. the engine re-throws the refusal of the only chunk that the spend asked to relay, and
+    // the history of the wallet holds no transaction of it, since the chain never held it
     @Test
-    fun testATxThatTheChainNeverHeldReadsAsFailed() {
+    fun testATxThatTheChainNeverHeldThrowsTheRefusalOfItsRelay() {
         val config = MoneroWalletConfig()
         config.networkType = MoneroNetworkType.MAINNET
         val wallet = MoneroWalletLight.createWallet(config, connection)

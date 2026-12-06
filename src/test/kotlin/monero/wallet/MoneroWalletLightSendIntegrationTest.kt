@@ -278,6 +278,13 @@ class MoneroWalletLightSendIntegrationTest {
 
             // the describe of the set answers it bound to its commitment, and a signer that a rewritten set reaches refuses it
             val described = funder.describeUnsignedTxSet(unsignedHex)
+
+            // the wallet that only reads describes the set that it built itself, since a describe
+            // needs only the view key: the commitment it answers is the one that the wallet with
+            // the seed reads from the same hex
+            val describedByViewOnly = viewOnly.describeUnsignedTxSet(unsignedHex)
+            assertEquals(described.unsignedCommitment, describedByViewOnly.unsignedCommitment, "the describe of the wallet that only reads answers the commitment of the same hex")
+
             val refused = assertFailsWith<MoneroError> { funder.signTxs(MoneroUnsignedTxSet(unsignedHex, "00")) }
             assertEquals(true, refused.message!!.contains("the set does not match the one that was described"), "the signer of a rewritten set refuses it")
 
