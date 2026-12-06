@@ -50,10 +50,17 @@ open class MoneroRpcConnection : AutoCloseable {
     var timeoutMs: Long? = null
         set(value) { synchronized(configurationLock) { field = value } }
     // what the last call of checkConnection found out
+    // the state triple is written under the handle lock and read by the serialize of a handle being
+    // made under the configuration lock, so each field is volatile: no torn read of a state another
+    // thread is writing mid-triple
+    @Volatile
     var responseTime: Long? = null
+    @Volatile
     var sslVerify: Boolean? = null
         set(value) { synchronized(configurationLock) { field = value } }
+    @Volatile
     var isOnline: Boolean? = null
+    @Volatile
     var isAuthenticated: Boolean? = null
 
     // the fields below are not part of the model: they are not written to JSON, and are not copied
